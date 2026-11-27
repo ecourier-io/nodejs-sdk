@@ -1,15 +1,17 @@
-name: Publish
+name: Publish to NPM
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   test:
+    name: Test
     uses: ./.github/workflows/test.yml
   publish:
+    name: Publish to NPM
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -18,15 +20,34 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.release.tag_name }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Verify the release tag
-        run: |
-          version=$(node -p 'require("./package.json").version')
-          test "$version" != 0.0.0
-          test "$GITHUB_REF_NAME" = "v$version"
       - run: npm ci
-      - run: npm publish --provenance --access public
+      - name: Determine version and npm dist-tag from the release
+        id: version
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          version="${TAG_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Release tag '$TAG_NAME' is not a valid semver version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$IS_PRERELEASE" == "true" || "$version" == *-* ]]; then
+            echo "tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Inject the version into package.json and src/version.ts
+        env:
+          SDK_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm pkg set version="$SDK_VERSION"
+          sed -i -E "s/(export const sdkVersion = )\"[^\"]*\"/\1\"$SDK_VERSION\"/" src/version.ts
+      - run: npm publish --provenance --access public --tag ${{ steps.version.outputs.tag }}
