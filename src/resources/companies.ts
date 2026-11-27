@@ -1,0 +1,118 @@
+import { type Transport, segment, multipart } from "../transport.js";
+import { readCompanyData, type CompanyData } from "../models/companies.js";
+import { filters, paginate, type EcourierPaginator } from "../pagination.js";
+import type { Channel } from "../models/enums.js";
+import {
+  readCompanyListItemData,
+  type CreateCompanyData,
+  type UpdateCompanyData,
+  type SubmitAuthorisationPdfData,
+  type CompanyListItemData,
+} from "../models/companies.js";
+/** Filters and page size for the company list. */
+export interface CompaniesListOptions {
+  /** Match a participant registered on any selected channel. */
+  channel?: Channel | Channel[] | undefined;
+  /** Match any registration number exactly. */
+  companyNo?: string | string[] | undefined;
+  /** Match any country of registration. */
+  country?: string | string[] | undefined;
+  /** Match part of a legal name. */
+  name?: string | string[] | undefined;
+  /** Select companies with or without a signed authorisation. */
+  signed?: boolean | undefined;
+  /** Results per page, from 1 to 100. Defaults to 25. */
+  perPage?: number | undefined;
+}
+
+/** Companies registered in the workspace selected by the API key. */
+export interface CompaniesResource {
+  /** Return a lazy paginator of this team's companies in name order (A–Z).
+   * @param options - Filters and number of results per page.
+   */
+  list(options?: CompaniesListOptions): EcourierPaginator<CompanyListItemData>;
+  /** Return company details, including participants and authorisation.
+   * @param company - Unique company identifier.
+   */
+  find(company: string): Promise<CompanyData>;
+  /** Return the HTTP response for the same company details request.
+   * @param company - Unique company identifier.
+   */
+  get(company: string): Promise<Response>;
+  /** Register a company and return its details. In the standard flow, direct the customer
+   * to the signing URL and wait for signed authorisation before creating participants.
+   * @param company - Registration details and optional signing information.
+   */
+  create(company: CreateCompanyData): Promise<CompanyData>;
+  /** Update a company's registration and return its details.
+   * @param company - Unique company identifier.
+   * @param data - Revised legal name.
+   */
+  update(company: string, data: UpdateCompanyData): Promise<CompanyData>;
+  /** Upload a signed agreement and return the updated company. Requires a Custom Signing
+   * Agreement and a PDF up to 1 MB. Existing authorisations cannot be replaced.
+   * A successful upload records signing completion while staff review is pending.
+   * @param company - Unique company identifier.
+   * @param data - PDF and signer details.
+   */
+  submitAuthorisationPdf(company: string, data: SubmitAuthorisationPdfData): Promise<CompanyData>;
+  /** Soft-delete this company and its child companies. Resolves after deletion.
+   * The API refuses deletion if any company in the tree still has participants.
+   * @param company - Unique company identifier.
+   */
+  delete(company: string): Promise<void>;
+}
+/** Bind company operations to the client’s connection pool. */
+export function companies(transport: Transport): CompaniesResource {
+  return {
+    list(options = {}) {
+      return paginate(
+        transport,
+        "/companies",
+        filters(options.perPage, {
+          "filter[channel][]": options.channel,
+          "filter[company_no][]": options.companyNo,
+          "filter[country][]": options.country,
+          "filter[name][]": options.name,
+          "filter[signed]": options.signed,
+        }),
+        readCompanyListItemData,
+      );
+    },
+    async find(company) {
+      return transport.model("GET", "/companies/" + segment(company), {}, readCompanyData);
+    },
+    async get(company) {
+      return transport.raw("GET", "/companies/" + segment(company));
+    },
+    async create(company) {
+      return transport.model("POST", "/companies", { payload: company }, readCompanyData);
+    },
+    async update(company, data) {
+      return transport.model(
+        "PATCH",
+        "/companies/" + segment(company),
+        { payload: data },
+        readCompanyData,
+      );
+    },
+    async submitAuthorisationPdf(company, data) {
+      const form = multipart({
+        pdf: { bytes: data.pdf, filename: "authorisation.pdf", contentType: "application/pdf" },
+        "signer[first_name]": data.signer.firstName,
+        "signer[last_name]": data.signer.lastName,
+        "signer[title]": data.signer.title,
+      });
+      return transport.model(
+        "POST",
+        "/companies/" + segment(company) + "/authorisation/pdf",
+        {},
+        readCompanyData,
+        form,
+      );
+    },
+    async delete(company) {
+      return transport.remove("/companies/" + segment(company));
+    },
+  };
+}

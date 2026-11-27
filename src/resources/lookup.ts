@@ -1,0 +1,40 @@
+import type { Channel, IdentifierScheme } from "../models/enums.js";
+import { readParticipantLookupData, type ParticipantLookupData } from "../models/lookup.js";
+import { segment, type Transport } from "../transport.js";
+/** Search a network registry using a participant's network address. */
+export interface LookupResource {
+  /** Look up a participant and return its registry details.
+   * @param channel - Network on which to look up the participant.
+   * @param scheme - Scheme of the participant's network address.
+   * @param participantId - Identifier within the selected scheme.
+   */
+  findParticipant(
+    channel: Channel,
+    scheme: IdentifierScheme,
+    participantId: string,
+  ): Promise<ParticipantLookupData>;
+  /** Return the HTTP response for the corresponding participant lookup.
+   * @param channel - Network on which to look up the participant.
+   * @param scheme - Scheme of the participant's network address.
+   * @param participantId - Identifier within the selected scheme.
+   */
+  get(channel: Channel, scheme: IdentifierScheme, participantId: string): Promise<Response>;
+}
+/** Bind registry lookup to the client’s connection pool. */
+export function lookup(transport: Transport): LookupResource {
+  const path = (channel: string, scheme: string, id: string) =>
+    "/lookup/participants/" + [channel, scheme, id].map(segment).join("/");
+  return {
+    async findParticipant(channel, scheme, participantId) {
+      return transport.model(
+        "GET",
+        path(channel, scheme, participantId),
+        {},
+        readParticipantLookupData,
+      );
+    },
+    async get(channel, scheme, participantId) {
+      return transport.raw("GET", path(channel, scheme, participantId));
+    },
+  };
+}

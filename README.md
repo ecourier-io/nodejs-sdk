@@ -1,0 +1,297 @@
+# eCourier Node.js SDK
+
+Send and receive business documents over Peppol and NemHandel, onboard companies, and look up participant registrations. The SDK uses the eCourier REST API v1. [eCourier documentation](https://docs.ecourier.io/)
+
+## Installation
+
+```sh
+npm install @ecourier/sdk
+```
+
+Use Node.js 22 or later. Import public names from `@ecourier/sdk`. CommonJS applications can also use `require("@ecourier/sdk")` on Node.js 22.12 and later. The TypeScript examples below use these imports.
+
+```ts
+import {
+  Channel,
+  Currency,
+  Direction,
+  EcourierClient,
+  EcourierError,
+  IdentifierScheme,
+  InvoiceDocumentType,
+  Locale,
+  TaxCategoryCode,
+  ValidationError,
+  WebhookEventFactory,
+  WebhookEventType,
+  WebhookSignature,
+  type InvoiceDocumentData,
+} from "@ecourier/sdk";
+import { readFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+```
+
+## Connect to a workspace
+
+Reuse a client across requests. The API key selects the workspace and test or live mode. Pass the key from your application's secret store. Both timeouts are in milliseconds. Their defaults are shown below. The default base URL is `https://api.ecourier.io/v1`. Set `baseUrl` to override the endpoint, including its version path. Closing the client releases its connections and interrupts unread responses.
+
+```ts
+export async function connect(apiKey: string) {
+  const client = new EcourierClient(apiKey, { connectTimeout: 10_000, requestTimeout: 100_000 });
+  try {
+    const company = await client.companies.find("company-id");
+    console.log(company.name, company.webUrl);
+  } finally {
+    await client.close();
+  }
+}
+```
+
+## Companies
+
+Register the legal entity that owns the participant addresses. In the standard authorisation flow, supply a signer and direct them to the returned signing URL. A company's `find` method returns typed details. Its `get` method returns the global Fetch `Response`.
+
+Request and response models are mutable plain objects with camelCase properties. Omit an optional property or set it to `undefined` to leave it off the wire. Setting a nullable property to `null` sends JSON null.
+
+```ts
+export async function registerCompany(client: EcourierClient) {
+  const company = await client.companies.create({
+    name: "Example ApS",
+    country: "DK",
+    companyNo: "12345678",
+    signer: { firstName: "Ada", lastName: "Jensen", title: "Director" },
+  });
+  const renamed = await client.companies.update(company.id, { name: "Example Denmark ApS" });
+  const raw: Response = await client.companies.get(company.id);
+  console.log(renamed.name, await raw.json());
+  return company.authorisation?.signUrl;
+}
+```
+
+For a team using a Custom Signing Agreement, create the company without a signer and upload the agreement already signed by the customer. The API accepts a PDF up to 1 MB.
+
+```ts
+export async function uploadAgreement(client: EcourierClient, companyId: string) {
+  const signed = await client.companies.submitAuthorisationPdf(companyId, {
+    pdf: await readFile("signed-agreement.pdf"),
+    signer: { firstName: "Ada", lastName: "Jensen", title: "Director" },
+  });
+  return signed.authorisation?.signed;
+}
+```
+
+### Pagination
+
+Creating a paginator makes no request. Iterate with `items()` or directly with `for await`. Pages are fetched as you reach them. Use `page(number)` for one page with totals. The default page size is 25. A repeated filter accepts one value or an array.
+
+```ts
+export async function pageThroughCompanies(client: EcourierClient) {
+  const companies = client.companies.list({ country: ["DK", "SE"], signed: true, perPage: 50 });
+  for await (const company of companies.items()) console.log(company.name);
+  const page = await companies.page(2);
+  console.log(page.items, page.currentPage, page.lastPage, page.perPage, page.total);
+}
+```
+
+## Participants and lookup
+
+A participant has a workspace registration ID and a network address. Use the registration ID to inspect or update the local registration. Use the channel, scheme, and identifier to query the network registry. Setting `capabilitySetId` to null restores the default capability set.
+
+```ts
+export async function registerParticipant(client: EcourierClient, companyId: string) {
+  const participant = await client.participants.create({
+    companyId,
+    scheme: IdentifierScheme.GLN,
+    channels: [Channel.Peppol],
+  });
+  for await (const entry of client.participants.list({ companyId })) console.log(entry.identifier);
+  const details = await client.participants.find(participant.id);
+  const raw: Response = await client.participants.get(participant.id);
+  console.log(await raw.json());
+  await client.participants.update(participant.id, { capabilitySetId: null });
+  const registration = await client.lookup.findParticipant(
+    Channel.Peppol,
+    details.scheme,
+    details.identifier,
+  );
+  const registryResponse: Response = await client.lookup.get(
+    Channel.Peppol,
+    details.scheme,
+    details.identifier,
+  );
+  console.log(registration.entityName, await registryResponse.json());
+  return participant.id;
+}
+```
+
+Remove participants before deleting their company. Company deletion also affects its child companies.
+
+```ts
+export async function removeRegistration(
+  client: EcourierClient,
+  participantId: string,
+  companyId: string,
+) {
+  await client.participants.delete(participantId);
+  await client.companies.delete(companyId);
+}
+```
+
+## Documents
+
+Send an invoice or credit note as structured JSON. Use decimal strings for quantities and monetary amounts so the submitted precision is preserved. Calendar dates use `YYYY-MM-DD` strings. Replace the example addresses and identifiers with the supplier and buyer's own.
+
+```ts
+export async function sendInvoice(client: EcourierClient) {
+  const supplier = {
+    participant: { scheme: IdentifierScheme.DK_CVR, id: "12345678" },
+    name: "Example ApS",
+    simplifiedAddress: {
+      streetName: "Vestergade 1",
+      city: "Aarhus",
+      postalCode: "8000",
+      country: "DK",
+    },
+  };
+  const customer = {
+    participant: { scheme: IdentifierScheme.GLN, id: "5790000000001" },
+    name: "Example Buyer",
+    simplifiedAddress: {
+      streetName: "Nygade 3",
+      city: "Aalborg",
+      postalCode: "9000",
+      country: "DK",
+    },
+  };
+  const invoice: InvoiceDocumentData = {
+    type: InvoiceDocumentType.Invoice,
+    id: "INV-300",
+    issueDate: "2026-11-26",
+    currency: Currency.DKK,
+    supplier,
+    customer,
+    lines: [
+      {
+        id: "1",
+        name: "Consulting",
+        quantity: "1",
+        unitPrice: "100.00",
+        taxCategory: { code: TaxCategoryCode.S, percent: "25.00", taxAmount: "25.00" },
+      },
+    ],
+    totals: { subtotalAmount: "100.00", taxAmount: "25.00", totalAmount: "125.00" },
+  };
+  return client.documents.sendJson(Channel.Peppol, invoice);
+}
+```
+
+To send an existing XML document, supply its bytes or UTF-8 text together with the addressing headers. Sending returns the new document identifier. The API validates the submitted document asynchronously.
+
+```ts
+export async function sendXmlFile(client: EcourierClient) {
+  return client.documents.sendXml(
+    await readFile("invoice.xml"),
+    Channel.Peppol,
+    IdentifierScheme.DK_CVR,
+    "12345678",
+    IdentifierScheme.GLN,
+    "5790000000001",
+  );
+}
+```
+
+List received documents, inspect their typed details, or read the original response. Timestamps are JavaScript `Date` objects with millisecond precision. Enums expose their known cases as constants. If the API returns a new enum value, the field holds its original string.
+
+```ts
+export async function receiveDocuments(client: EcourierClient) {
+  for await (const item of client.documents.list({ direction: Direction.Receive })) {
+    const document = await client.documents.find(item.id);
+    const raw: Response = await client.documents.get(item.id);
+    console.log(document.createdAt, await raw.json());
+  }
+}
+```
+
+XML, HTML and PDF downloads return byte streams. Consume each stream to completion or cancel it if you stop early. The request deadline covers the wait for response headers. After processing a received document, mark it delivered. Pass `{ delivered: false }` to move it back to Ready.
+
+```ts
+export async function downloadDocument(client: EcourierClient, id: string) {
+  await pipeline(await client.documents.contentAsXml(id), createWriteStream("document.xml"));
+  await pipeline(
+    await client.documents.renderAsHtml(id, { locale: Locale.DA }),
+    createWriteStream("document.html"),
+  );
+  await pipeline(
+    await client.documents.renderAsPdf(id, { locale: Locale.EN }),
+    createWriteStream("document.pdf"),
+  );
+  await client.documents.markDelivered(id);
+}
+```
+
+## Raw requests and errors
+
+Use `client.request` for an endpoint beyond the resource methods. Paths are relative to the configured base. Supply repeated query values as an array and headers as strings. Supply JSON, including a top-level null, through `json` or bytes through `body`. A raw success or HTTP error carries the global `Response`, whose body can be read once. All HTTP errors extend `EcourierError`.
+
+| Status                                           | Error                   |
+| ------------------------------------------------ | ----------------------- |
+| 400                                              | `BadRequestError`       |
+| 401                                              | `AuthenticationError`   |
+| 402                                              | `PaymentRequiredError`  |
+| 403                                              | `ForbiddenError`        |
+| 404                                              | `NotFoundError`         |
+| 410                                              | `GoneError`             |
+| 422                                              | `ValidationError`       |
+| 424                                              | `FailedDependencyError` |
+| Other unsuccessful statuses, including redirects | `EcourierError`         |
+
+Read the server's text from `message`, its machine-readable code from `errorCode`, and validation messages from `errors` under their wire field names. `NetworkError` retains the underlying connection or timeout error as its cause. A missing required response field raises `MissingResponseFieldError` with `dataClass` and `field`. Unreadable response data raises `InvalidResponseError` with the readable response. An unusable argument raises `InvalidArgumentError`, a subclass of `TypeError`.
+
+```ts
+export async function requestCompanies(client: EcourierClient) {
+  try {
+    const response: Response = await client.request("GET", "/companies", {
+      query: { "filter[country][]": ["DK", "SE"], per_page: "10" },
+    });
+    console.log(await response.json());
+  } catch (error) {
+    if (error instanceof ValidationError) console.log(error.errors);
+    else if (error instanceof EcourierError) console.log(error.status, error.errorCode);
+    else throw error;
+  }
+}
+```
+
+## Webhooks
+
+Verify the signature against the exact raw bytes **before parsing**. Deduplicate repeated deliveries by `eventId`. Here `insertOnce` is your durable inbox operation with a unique constraint on that ID. Return **2xx promptly** after accepting the event and process it asynchronously.
+
+```ts
+export async function receiveWebhook(
+  body: Uint8Array,
+  signature: string | string[] | undefined,
+  secret: string,
+  insertOnce: (eventId: string, bytes: Uint8Array) => Promise<void>,
+) {
+  if (!WebhookSignature.verify(body, signature, secret)) return 401;
+  const event = WebhookEventFactory.fromRequestBody(body);
+  await insertOnce(event.eventId, body);
+  return 204;
+}
+```
+
+Narrow the result by `event`. An unknown event preserves its wire name and original JSON payload. In an older document event, a missing list is `[]` and another missing field is `null`, even where the REST declaration requires a value. Handle those historical fields before using them.
+
+```ts
+export function readStoredEvent(verifiedBody: Uint8Array) {
+  const event = WebhookEventFactory.fromRequestBody(verifiedBody);
+  if (event.event === WebhookEventType.Unknown)
+    return { name: event.eventName, payload: event.payload };
+  return event.document;
+}
+```
+
+## Licence
+
+[MIT](LICENSE)

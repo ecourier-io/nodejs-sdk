@@ -1,0 +1,28 @@
+# Local checkouts in hidden folders, local lock files, and the working files of a coding
+# session. None of them is committed.
+/.*/
+!/.github/
+/*.lock
+AGENTS.md
+CLAUDE.md
+REVIEW.md
+BUILD-REPORT.md
+
+# Dependencies and build output.
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Packages made by `npm pack`.
+*.tgz
+
+# Secrets and local settings. The tests need none.
+.env
+.env.*
+
+# Logs, coverage, and files from editors and operating systems.
+npm-debug.log*
+coverage/
+.DS_Store
+.idea/
+.vscode/
