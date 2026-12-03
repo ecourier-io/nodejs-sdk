@@ -18,7 +18,7 @@
   ],
   "homepage": "https://docs.ecourier.io/",
   "license": "MIT",
-  "repository": "github:utecca/ecourier-nodejs-sdk",
+  "repository": "github:ecourier-io/nodejs-sdk",
   "type": "module",
   "engines": {
     "node": ">=22"
