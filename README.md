@@ -34,7 +34,7 @@ import { pipeline } from "node:stream/promises";
 
 ## Connect to a workspace
 
-Reuse a client across requests. The API key selects the workspace and test or live mode. Pass the key from your application's secret store. Both timeouts are in milliseconds. Their defaults are shown below. The default base URL is `https://api.ecourier.io/v1`. Set `baseUrl` to override the endpoint, including its version path. Closing the client releases its connections and interrupts unread responses.
+Reuse a client across requests. The API key selects the workspace and test or live mode. Pass the key from your application's secret store. Both timeouts are in milliseconds, finite and above zero. Their defaults are shown below. An empty key or an unusable timeout raises `InvalidArgumentError` when the client is created. The default base URL is `https://api.ecourier.io/v1`. Set `baseUrl` to override the endpoint, including its version path. Closing the client releases its connections and interrupts unread responses.
 
 ```ts
 export async function connect(apiKey: string) {
@@ -232,7 +232,7 @@ export async function downloadDocument(client: EcourierClient, id: string) {
 
 ## Raw requests and errors
 
-Use `client.request` for an endpoint beyond the resource methods. Paths are relative to the configured base. Supply repeated query values as an array and headers as strings. Supply JSON, including a top-level null, through `json` or bytes through `body`. A raw success or HTTP error carries the global `Response`, whose body can be read once. All HTTP errors extend `EcourierError`.
+Use `client.request` for an endpoint beyond the resource methods. Paths are relative to the configured base. Supply repeated query values as an array and headers as strings. A query in the path is sent first, followed by the values in `query`. The client keeps its own `Authorization`, `User-Agent`, and `Host` headers over ones you supply. Supply JSON, including a top-level null, through `json` or bytes through `body`. A raw success or HTTP error carries the global `Response`, whose body can be read once. All HTTP errors extend `EcourierError`.
 
 | Status                                           | Error                   |
 | ------------------------------------------------ | ----------------------- |

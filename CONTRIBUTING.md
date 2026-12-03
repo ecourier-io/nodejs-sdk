@@ -31,11 +31,19 @@ CONFORMANCE_DIR=<the checkout> CONFORMANCE_LOCK=<the lock file> npm test
 
 `npm test` then runs the fixtures as its last step and ends with a count of them. With `CONFORMANCE_DIR` set, the command fails where the fixtures or the lock file are missing, so a pass means that they ran. When the lock file holds a commit, the fixture run refuses a checkout that is at another commit or has changes.
 
+## The changelog
+
+`CHANGELOG.md` lists what changes for a caller, by version. Once the SDK has had a release, a change that a caller can see gets an entry under `Unreleased`, in the SDK's public names. A change that breaks a caller says what the caller does about it. A change a caller cannot see gets none: a test, a change to CI, or source that is written another way.
+
+`SECURITY.md` is the same in every eCourier SDK. Propose a change to it in an issue, and not in a pull request here.
+
 ## Releasing
 
-1. Pin the reviewed commit of the fixtures in the lock file.
+1. Pin the reviewed commit of the fixtures in the lock file. The lock file also names the platform release the SDK was built against. While it names none, there is no release.
 2. Set the version in `package.json`, `package-lock.json`, and `src/version.ts`. A test fails when they differ. `0.0.0` is the placeholder between releases.
-3. Run the command under "For maintainers", on every supported Node.js line you can. Nothing on GitHub runs the fixtures.
-4. Push the tag `v<version>`. The release workflow checks the tag against the version, runs the SDK's own tests on every supported Node.js line, and publishes the package to npm with provenance.
+3. In `CHANGELOG.md`, give what is under `Unreleased` the heading of the version and the date, as `## 1.2.0 - 2026-12-03`, and leave an empty `Unreleased` above it.
+4. Run the command under "For maintainers", on every supported Node.js line you can. Nothing on GitHub runs the fixtures.
+5. Push the tag `v<version>`. The release workflow checks the tag against the version, runs the SDK's own tests on every supported Node.js line, and publishes the package to npm with provenance.
+6. Write the release notes from that version's section of `CHANGELOG.md`, and name the commit and the platform release from the lock file in them. Say there that the footer of the eCourier portal shows the release that is running, so that a reader can find it.
 
-The release workflow needs one thing set up once: an npm trusted publisher for this repository and the workflow `publish.yml`. It holds no secret. Record the commit from the lock file in the release notes. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+The release workflow needs one thing set up once: an npm trusted publisher for this repository and the workflow `publish.yml`. It holds no secret. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)

@@ -33,6 +33,20 @@ test("the client uses the versioned endpoint and finite millisecond deadlines", 
   }
 });
 
+test("a client is not made from an API key or a timeout it cannot use", () => {
+  for (const apiKey of ["", undefined, null, 42]) {
+    assert.throws(() => new sdk.EcourierClient(apiKey), sdk.InvalidArgumentError);
+  }
+  for (const option of ["connectTimeout", "requestTimeout"]) {
+    for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, "5"]) {
+      assert.throws(() => new sdk.EcourierClient(key, { [option]: value }), {
+        name: "InvalidArgumentError",
+        message: option + " must be a finite number above zero.",
+      });
+    }
+  }
+});
+
 test("User-Agent identifies the runtime and pooled connections are reused", async (context) => {
   const connections = new Set();
   const agents = [];
@@ -311,6 +325,20 @@ test("older webhook documents expose null scalars and empty arrays", () => {
   assert.equal(event.document.webUrl, null);
   assert.equal(event.document.validation, null);
   assert.deepEqual(event.document.attempts, []);
+});
+
+test("a Host header from the caller does not replace the client's", async (context) => {
+  const hosts = [];
+  const baseUrl = await localServer(context, (request, response) => {
+    hosts.push(request.headers.host);
+    response.end();
+  });
+  const client = new sdk.EcourierClient(key, { baseUrl });
+  context.after(() => client.close());
+  for (const name of ["Host", "hOsT"]) {
+    await client.request("GET", "/", { headers: { [name]: "other.example" } });
+  }
+  assert.deepEqual(hosts, [new URL(baseUrl).host, new URL(baseUrl).host]);
 });
 
 test("a raw path must stay inside the version prefix", async (context) => {
