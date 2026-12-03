@@ -26,7 +26,7 @@ const userAgent = `${product} (${runtime}) undici/${library.version}`;
 export interface RequestOptions {
   /** Each array sends the same decoded query name once for every value. */
   query?: Record<string, string | string[]>;
-  /** Extra HTTP headers for this request. */
+  /** Extra HTTP headers. The client keeps its own Authorization, User-Agent and Host. */
   headers?: Record<string, string>;
   /** A JSON value. Undefined omits the body, while null sends JSON null. */
   json?: JsonValue | undefined;
@@ -37,9 +37,10 @@ export interface RequestOptions {
 export interface EcourierClientOptions {
   /** Full API base URL, including its version path. Defaults to https://api.ecourier.io/v1. */
   baseUrl?: string | undefined;
-  /** Maximum time to connect in milliseconds. Defaults to 10,000. */
+  /** Maximum time to connect in milliseconds, finite and above zero. Defaults to 10,000. */
   connectTimeout?: number | undefined;
-  /** Request deadline in milliseconds. Defaults to 100,000. Streams return at headers. */
+  /** Request deadline in milliseconds, finite and above zero. Defaults to 100,000. Streams
+   * return at headers. */
   requestTimeout?: number | undefined;
 }
 /** Build the form from named file parts and bracketed signer fields. */
@@ -83,12 +84,25 @@ function baseAddress(address: string): URL {
     throw new errors.InvalidArgumentError("The base URL requires HTTPS outside loopback.");
   return url;
 }
+/** Refuse a key that would be sent as an empty credential and come back as an unexplained 401. */
+function usableKey(apiKey: unknown): string {
+  // The declared type rules these out, but a caller in JavaScript can still pass them.
+  if (typeof apiKey !== "string" || apiKey === "")
+    throw new errors.InvalidArgumentError("The API key must be a non-empty string.");
+  return apiKey;
+}
+/** Take a deadline in milliseconds, which has to be one a timer can wait for. */
+function deadline(name: string, value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+    throw new errors.InvalidArgumentError(`${name} must be a finite number above zero.`);
+  return value;
+}
 /** Resolve the endpoint and millisecond deadlines for a new client. */
 export function settings(options: EcourierClientOptions) {
   return {
     base: baseAddress(options.baseUrl ?? "https://api.ecourier.io/v1"),
-    requestTimeout: options.requestTimeout ?? 100_000,
-    connectTimeout: options.connectTimeout ?? 10_000,
+    requestTimeout: deadline("requestTimeout", options.requestTimeout ?? 100_000),
+    connectTimeout: deadline("connectTimeout", options.connectTimeout ?? 10_000),
   };
 }
 /** Resolve paths and repeated query parameters within the configured API prefix. */
@@ -116,6 +130,9 @@ function requestHeaders(key: string, values: RequestOptions["headers"]): Headers
   } catch {
     throw new errors.InvalidArgumentError("The HTTP header cannot be sent.");
   }
+  // The client's own headers win over a caller's, whatever the case of the name. Undici would
+  // send a caller's Host in place of the one for the base URL, so that one is dropped.
+  headers.delete("host");
   headers.set("authorization", "Bearer " + key);
   headers.set("user-agent", userAgent);
   return headers;
@@ -192,7 +209,7 @@ function statusError(response: Response, text: string, key: string): errors.Ecou
     /* Proxies can send an HTML body with an HTTP error. */
   }
   const data = isRecord(parsed) ? parsed : {};
-  const redact = (value: string) => (key ? value.replaceAll(key, () => "[redacted]") : value);
+  const redact = (value: string) => value.replaceAll(key, () => "[redacted]");
   const message =
     typeof data["message"] === "string"
       ? redact(data["message"])
@@ -225,7 +242,7 @@ export class Transport {
   readonly #agent: Agent;
   /** Configure the endpoint and both deadlines once for the client. */
   constructor(apiKey: string, options: EcourierClientOptions) {
-    this.#key = apiKey;
+    this.#key = usableKey(apiKey);
     const config = settings(options);
     this.#base = config.base;
     this.#deadline = config.requestTimeout;

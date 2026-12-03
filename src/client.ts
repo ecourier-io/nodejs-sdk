@@ -14,7 +14,8 @@ export class EcourierClient {
   readonly participants: ParticipantsResource;
   /** Find participant registrations in the network registry. */
   readonly lookup: LookupResource;
-  /** Open a client for the workspace and mode selected by the key.
+  /** Open a client for the workspace and mode selected by the key. An empty key, or a timeout
+   * that is not a finite number above zero, raises InvalidArgumentError.
    * @param apiKey - Workspace API key for test or live mode.
    * @param options - Override the base URL or the deadlines in milliseconds.
    */
