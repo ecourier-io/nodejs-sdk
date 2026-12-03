@@ -112,7 +112,9 @@ export interface CreateCompanyData {
   country: string;
   /** Registration number. At most 255 characters. */
   companyNo: string;
-  /** Required unless the team has its own authorisation flow or agreement. */
+  /** The company's signer. Required in the standard signing flow. Optional where the
+   * custom signing flow or the intermediary flow is enabled for the team.
+   */
   signer?: CompanyAuthorisationSignerData | null | undefined;
   /** HTTPS destination after signing. At most 2,048 characters. */
   redirectUrl?: string | null | undefined;

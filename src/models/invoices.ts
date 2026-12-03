@@ -132,7 +132,8 @@ export interface InvoiceTaxCategoryData {
   exemptionReason?: string | null | undefined;
   /** Tax amount for this line in document currency, as a signed decimal string.
    * At most 50 characters. Not yet required, but new integrations should send it.
-   * Decimal form: `^[+-]?(\d+(\.\d*)?|\.\d+)$`.
+   * Give it on every line or on none: once one line has it, the API answers 422
+   * unless every line does. Decimal form: `^[+-]?(\d+(\.\d*)?|\.\d+)$`.
    */
   taxAmount?: string | null | undefined;
 }

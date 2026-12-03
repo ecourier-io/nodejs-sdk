@@ -39,8 +39,11 @@ export interface CompaniesResource {
    * @param company - Unique company identifier.
    */
   get(company: string): Promise<Response>;
-  /** Register a company and return its details. In the standard flow, direct the customer
-   * to the signing URL and wait for signed authorisation before creating participants.
+  /** Register a company and return its details. In the standard signing flow, give a signer,
+   * direct the customer to the signing URL, and wait for signed authorisation before creating
+   * participants. In the custom signing flow, no agreement is created: upload the signed PDF
+   * separately. In the intermediary flow, no agreement is created, and participants can be
+   * created as soon as the company exists.
    * @param company - Registration details and optional signing information.
    */
   create(company: CreateCompanyData): Promise<CompanyData>;
@@ -49,7 +52,8 @@ export interface CompaniesResource {
    * @param data - Revised legal name.
    */
   update(company: string, data: UpdateCompanyData): Promise<CompanyData>;
-  /** Upload a signed agreement and return the updated company. Requires a Custom Signing
+  /** Upload a signed agreement and return the updated company. For the custom signing flow,
+   * where you collect each customer's signed authorisation yourself. Requires a Custom Signing
    * Agreement and a PDF up to 1 MB. Existing authorisations cannot be replaced.
    * A successful upload records signing completion while staff review is pending.
    * @param company - Unique company identifier.
