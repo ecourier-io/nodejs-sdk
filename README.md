@@ -50,7 +50,7 @@ export async function connect(apiKey: string) {
 
 ## Companies
 
-Register the legal entity that owns the participant addresses. In the standard authorisation flow, supply a signer and direct them to the returned signing URL. A company's `find` method returns typed details. Its `get` method returns the global Fetch `Response`.
+Register the legal entity that owns the participant addresses. In the standard signing flow, supply a signer and direct them to the returned signing URL. A company's `find` method returns typed details. Its `get` method returns the global Fetch `Response`.
 
 Request and response models are mutable plain objects with camelCase properties. Omit an optional property or set it to `undefined` to leave it off the wire. Setting a nullable property to `null` sends JSON null.
 
@@ -69,7 +69,7 @@ export async function registerCompany(client: EcourierClient) {
 }
 ```
 
-For a team using a Custom Signing Agreement, create the company without a signer and upload the agreement already signed by the customer. The API accepts a PDF up to 1 MB.
+In the custom signing flow, for a team with a Custom Signing Agreement, create the company without a signer and upload the agreement already signed by the customer. The API accepts a PDF up to 1 MB. In the intermediary flow, a signer is optional too, no agreement is created, and participants can be created as soon as the company exists.
 
 ```ts
 export async function uploadAgreement(client: EcourierClient, companyId: string) {
