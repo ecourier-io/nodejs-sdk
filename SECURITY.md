@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Do not open a public issue or a pull request for a security problem in this SDK. Report it privately on GitHub, with [Report a vulnerability](https://github.com/utecca/ecourier-nodejs-sdk/security/advisories/new) on the Security tab of this repository. Only the maintainers can read the report.
+Do not open a public issue or a pull request for a security problem in this SDK. Report it privately on GitHub, with [Report a vulnerability](https://github.com/ecourier-io/nodejs-sdk/security/advisories/new) on the Security tab of this repository. Only the maintainers can read the report.
 
 A report is easiest to act on when it has:
 
@@ -16,7 +16,7 @@ We confirm that we have your report, and tell you what we find. Please give us t
 
 ## Supported versions
 
-Security fixes are made in the latest released version. Upgrade to it before you report, where you can. A release that fixes a security problem says so in its notes, under [Releases](https://github.com/utecca/ecourier-nodejs-sdk/releases).
+Security fixes are made in the latest released version. Upgrade to it before you report, where you can. A release that fixes a security problem says so in its notes, under [Releases](https://github.com/ecourier-io/nodejs-sdk/releases).
 
 ## What this covers
 
