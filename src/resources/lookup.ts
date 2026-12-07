@@ -32,6 +32,7 @@ export function lookup(transport: Transport): LookupResource {
   };
   return {
     async findParticipant(channel, scheme, participantId) {
+      transport.assertOpen();
       return transport.model(
         "GET",
         path(channel, scheme, participantId),
@@ -40,6 +41,7 @@ export function lookup(transport: Transport): LookupResource {
       );
     },
     async get(channel, scheme, participantId) {
+      transport.assertOpen();
       return transport.raw("GET", path(channel, scheme, participantId));
     },
   };

@@ -328,6 +328,10 @@ export class Transport {
     this.#closed = true;
     return this.#agent.destroy();
   }
+  /** Refuse new work before inspecting its arguments or allocating its request body. */
+  assertOpen(): void {
+    if (this.#closed) throw new undiciErrors.ClientDestroyedError("The client is closed.");
+  }
   /** Talk to the connection: send one request, and read the body where the SDK needs it whole. */
   async #exchange(
     method: string,
@@ -372,10 +376,7 @@ export class Transport {
     whole: boolean,
     form?: FormData,
   ): Promise<Reply> {
-    // Undici reports a destroyed Agent from inside the request, where every other failure is the
-    // network's. A call on a closed client can never work, so it is refused here, with undici's
-    // own error for it, and a caller who retries on NetworkError does not retry it.
-    if (this.#closed) throw new undiciErrors.ClientDestroyedError("The client is closed.");
+    this.assertOpen();
     const url = requestUrl(this.#base, path, options.query);
     if (options.body !== undefined && options.json !== undefined)
       throw new errors.InvalidArgumentError("Supply either json or body.");

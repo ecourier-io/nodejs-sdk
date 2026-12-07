@@ -53,6 +53,7 @@ export function participants(transport: Transport): ParticipantsResource {
   const path = (id: string) => "/participants/" + segment(id, "participant");
   return {
     list(options = {}) {
+      transport.assertOpen();
       return paginate(
         transport,
         "/participants",
@@ -65,12 +66,15 @@ export function participants(transport: Transport): ParticipantsResource {
       );
     },
     async find(participant) {
+      transport.assertOpen();
       return transport.model("GET", path(participant), {}, readParticipantData);
     },
     async get(participant) {
+      transport.assertOpen();
       return transport.raw("GET", path(participant));
     },
     async create(participant) {
+      transport.assertOpen();
       return transport.model(
         "POST",
         "/participants",
@@ -79,6 +83,7 @@ export function participants(transport: Transport): ParticipantsResource {
       );
     },
     async update(participant, data) {
+      transport.assertOpen();
       return transport.model(
         "PATCH",
         path(participant),
@@ -87,6 +92,7 @@ export function participants(transport: Transport): ParticipantsResource {
       );
     },
     async delete(participant) {
+      transport.assertOpen();
       return transport.remove(path(participant));
     },
   };

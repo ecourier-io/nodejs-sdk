@@ -71,6 +71,7 @@ export function companies(transport: Transport): CompaniesResource {
   const path = (id: string) => "/companies/" + segment(id, "company");
   return {
     list(options = {}) {
+      transport.assertOpen();
       return paginate(
         transport,
         "/companies",
@@ -85,12 +86,15 @@ export function companies(transport: Transport): CompaniesResource {
       );
     },
     async find(company) {
+      transport.assertOpen();
       return transport.model("GET", path(company), {}, readCompanyData);
     },
     async get(company) {
+      transport.assertOpen();
       return transport.raw("GET", path(company));
     },
     async create(company) {
+      transport.assertOpen();
       return transport.model(
         "POST",
         "/companies",
@@ -99,6 +103,7 @@ export function companies(transport: Transport): CompaniesResource {
       );
     },
     async update(company, data) {
+      transport.assertOpen();
       return transport.model(
         "PATCH",
         path(company),
@@ -107,6 +112,7 @@ export function companies(transport: Transport): CompaniesResource {
       );
     },
     async submitAuthorisationPdf(company, data) {
+      transport.assertOpen();
       const target = path(company) + "/authorisation/pdf";
       // A form has no null, so the two members it is made of are needed before it is.
       const { pdf, signer } = required(data, "data");
@@ -123,6 +129,7 @@ export function companies(transport: Transport): CompaniesResource {
       return transport.model("POST", target, {}, readCompanyData, form);
     },
     async delete(company) {
+      transport.assertOpen();
       return transport.remove(path(company));
     },
   };

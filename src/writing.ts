@@ -1,3 +1,4 @@
+import { isDate } from "node:util/types";
 import { InvalidArgumentError } from "./errors.js";
 import { isRecord } from "./reading.js";
 
@@ -10,8 +11,10 @@ function kind(value: unknown): string {
   if (typeof value === "number") return "a number that is not finite";
   if (typeof value === "undefined") return "undefined";
   if (typeof value !== "object") return "a " + typeof value;
-  const tag = Object.prototype.toString.call(value).slice(8, -1);
-  return tag === "Object" ? "an instance of a class" : "a " + tag;
+  // An object's Symbol.toStringTag can run application code or contain private data.
+  if (isDate(value)) return "a Date";
+  if (value instanceof URL) return "a URL";
+  return "an instance of a class";
 }
 /** Refuse a value by its path from the caller's argument, in the names the caller wrote. */
 function refusal(path: string, held: string): InvalidArgumentError {

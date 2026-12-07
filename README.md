@@ -34,7 +34,7 @@ import { pipeline } from "node:stream/promises";
 
 ## Connect to a workspace
 
-Reuse a client across requests. The API key selects the workspace and test or live mode. Pass the key from your application's secret store. Both timeouts are in milliseconds, finite and above zero. Their defaults are shown below. An unusable key, timeout, or base URL raises `InvalidArgumentError` when the client is created. The default base URL is `https://api.ecourier.io/v1`. Set `baseUrl` to override the endpoint, including its version path. Closing the client releases its connections and interrupts unread responses. A call on a closed client is refused with undici's `ClientDestroyedError`, and not with a `NetworkError`.
+Reuse a client across requests. The API key selects the workspace and test or live mode. Pass the key from your application's secret store. Both timeouts are in milliseconds, finite and above zero. Their defaults are shown below. An unusable key, timeout, or base URL raises `InvalidArgumentError` when the client is created. The default base URL is `https://api.ecourier.io/v1`. Set `baseUrl` to override the endpoint, including its version path. Closing the client releases its connections and interrupts unread responses. After closing the client, request methods reject with undici's `ClientDestroyedError` before reading their arguments. Calling `list()` on a closed client throws that error synchronously. A paginator created earlier rejects with the same error when it next tries to fetch a page.
 
 ```ts
 export async function connect(apiKey: string) {

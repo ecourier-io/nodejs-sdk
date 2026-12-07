@@ -6,6 +6,7 @@ import { inspect, format } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { once } from "node:events";
 import { createServer } from "node:net";
+import { errors as undiciErrors } from "undici";
 import * as sdk from "../dist/index.js";
 import { settings } from "../dist/transport.js";
 import { sdkVersion } from "../dist/version.js";
@@ -443,8 +444,23 @@ const closedCalls = {
   "a public method": (client) => client.companies.find("id"),
   "a raw method": (client) => client.companies.get("id"),
   "a stream method": (client) => client.documents.contentAsXml("id"),
-  "the items of a list": (client) => client.companies.list().items().next(),
-  "a page of a list": (client) => client.companies.list().page(1),
+  "the items of an existing list": (_, list) => list.items().next(),
+  "a page of an existing list": (_, list) => list.page(1),
+  "a company lookup with an empty ID": (client) => client.companies.find(""),
+  "a participant create with missing data": (client) => client.participants.create(null),
+  "a registry lookup with an empty ID": (client) => client.lookup.get("Peppol", "GLN", ""),
+  "a document rendering with unread options": (client) =>
+    client.documents.renderAsPdf("id", {
+      get locale() {
+        throw new Error("read the render options after close");
+      },
+    }),
+  "a PDF upload with unread data": (client) =>
+    client.companies.submitAuthorisationPdf("id", {
+      get pdf() {
+        throw new Error("read the PDF after close");
+      },
+    }),
   "a request outside the public methods": (client) => client.request("GET", "/companies"),
 };
 for (const [kind, call] of Object.entries(closedCalls)) {
@@ -455,16 +471,29 @@ for (const [kind, call] of Object.entries(closedCalls)) {
       response.end("{}");
     });
     const client = new sdk.EcourierClient(key, { baseUrl });
+    const list = client.companies.list();
     await client.close();
-    await assert.rejects(call(client), (error) => {
-      assert.ok(!(error instanceof sdk.NetworkError));
-      assert.equal(error.name, "ClientDestroyedError");
+    await assert.rejects(call(client, list), (error) => {
+      assert.ok(error instanceof undiciErrors.ClientDestroyedError);
       assert.equal(error.code, "UND_ERR_DESTROYED");
       return true;
     });
     assert.equal(requests, 0);
   });
 }
+
+test("listing on a closed client refuses before reading the filters", async () => {
+  const client = new sdk.EcourierClient(key);
+  await client.close();
+  const options = {
+    get perPage() {
+      throw new Error("read the list options after close");
+    },
+  };
+  for (const resource of [client.companies, client.documents, client.participants]) {
+    assert.throws(() => resource.list(options), undiciErrors.ClientDestroyedError);
+  }
+});
 
 const signer = { firstName: "Ada", lastName: "Jensen", title: "Director" };
 const nullCalls = {
@@ -529,6 +558,21 @@ const notJson = {
     "NaN",
   ],
 };
+test("a JSON argument error does not read a class instance's custom tag", async (context) => {
+  const baseUrl = await localServer(context, (_, response) => response.end("{}"));
+  const client = new sdk.EcourierClient(key, { baseUrl });
+  context.after(() => client.close());
+  class Amount {
+    get [Symbol.toStringTag]() {
+      throw new Error("read the custom tag");
+    }
+  }
+  await assert.rejects(client.request("POST", "/example", { json: { amount: new Amount() } }), {
+    name: "InvalidArgumentError",
+    message: "json.amount holds an instance of a class, which JSON cannot.",
+  });
+});
+
 for (const [path, [call, held, value]] of Object.entries(notJson)) {
   test("a value that is not JSON is refused by its path " + path, async (context) => {
     let requests = 0;

@@ -118,6 +118,7 @@ export function documents(transport: Transport): DocumentsResource {
   const path = (id: string) => "/documents/" + segment(id, "document");
   return {
     list(options = {}) {
+      transport.assertOpen();
       return paginate(
         transport,
         "/documents",
@@ -131,12 +132,15 @@ export function documents(transport: Transport): DocumentsResource {
       );
     },
     async find(document) {
+      transport.assertOpen();
       return transport.model("GET", path(document), {}, readDocumentData);
     },
     async get(document) {
+      transport.assertOpen();
       return transport.raw("GET", path(document));
     },
     async sendJson(channel, document) {
+      transport.assertOpen();
       return transport.model(
         "POST",
         "/documents/json",
@@ -150,6 +154,7 @@ export function documents(transport: Transport): DocumentsResource {
       );
     },
     async sendXml(xml, channel, senderScheme, senderId, recipientScheme, recipientId) {
+      transport.assertOpen();
       return transport.model(
         "POST",
         "/documents/xml",
@@ -168,19 +173,26 @@ export function documents(transport: Transport): DocumentsResource {
       );
     },
     async contentAsXml(document) {
+      transport.assertOpen();
       return transport.stream(path(document) + "/xml");
     },
-    async renderAsHtml(document, { locale } = {}) {
+    async renderAsHtml(document, options = {}) {
+      transport.assertOpen();
+      const { locale } = options;
       return transport.stream(path(document) + "/html", {
         query: locale === undefined ? {} : { locale },
       });
     },
-    async renderAsPdf(document, { locale } = {}) {
+    async renderAsPdf(document, options = {}) {
+      transport.assertOpen();
+      const { locale } = options;
       return transport.stream(path(document) + "/pdf", {
         query: locale === undefined ? {} : { locale },
       });
     },
-    async markDelivered(document, { delivered = true } = {}) {
+    async markDelivered(document, options = {}) {
+      transport.assertOpen();
+      const { delivered = true } = options;
       return transport.model(
         "PATCH",
         path(document) + "/delivered",
