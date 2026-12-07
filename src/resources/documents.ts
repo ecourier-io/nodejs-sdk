@@ -1,6 +1,6 @@
 import type { ReadableStream } from "node:stream/web";
 import { paginate, filters, type EcourierPaginator } from "../pagination.js";
-import { segment, type Transport } from "../transport.js";
+import { required, segment, type Transport } from "../transport.js";
 import type {
   Channel,
   IdentifierScheme,
@@ -115,7 +115,7 @@ export interface DocumentsResource {
 }
 /** Bind document operations to the client’s connection pool. */
 export function documents(transport: Transport): DocumentsResource {
-  const path = (id: string) => "/documents/" + segment(id);
+  const path = (id: string) => "/documents/" + segment(id, "document");
   return {
     list(options = {}) {
       return paginate(
@@ -140,7 +140,12 @@ export function documents(transport: Transport): DocumentsResource {
       return transport.model(
         "POST",
         "/documents/json",
-        { payload: { channel, document } },
+        {
+          payload: {
+            channel: required(channel, "channel"),
+            document: required(document, "document"),
+          },
+        },
         readSendDocumentData,
       );
     },
@@ -149,7 +154,7 @@ export function documents(transport: Transport): DocumentsResource {
         "POST",
         "/documents/xml",
         {
-          body: xml,
+          body: required(xml, "xml"),
           headers: {
             "Content-Type": "application/xml",
             "Ecourier-Channel": channel,

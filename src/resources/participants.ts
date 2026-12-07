@@ -1,5 +1,5 @@
 import { paginate, filters, type EcourierPaginator } from "../pagination.js";
-import { segment, type Transport } from "../transport.js";
+import { required, segment, type Transport } from "../transport.js";
 import type { Channel, IdentifierScheme } from "../models/enums.js";
 import {
   readParticipantData,
@@ -50,7 +50,7 @@ export interface ParticipantsResource {
 }
 /** Bind participant operations to the client’s connection pool. */
 export function participants(transport: Transport): ParticipantsResource {
-  const path = (id: string) => "/participants/" + segment(id);
+  const path = (id: string) => "/participants/" + segment(id, "participant");
   return {
     list(options = {}) {
       return paginate(
@@ -74,12 +74,17 @@ export function participants(transport: Transport): ParticipantsResource {
       return transport.model(
         "POST",
         "/participants",
-        { payload: participant },
+        { payload: required(participant, "participant"), argument: "participant" },
         readParticipantData,
       );
     },
     async update(participant, data) {
-      return transport.model("PATCH", path(participant), { payload: data }, readParticipantData);
+      return transport.model(
+        "PATCH",
+        path(participant),
+        { payload: required(data, "data"), argument: "data" },
+        readParticipantData,
+      );
     },
     async delete(participant) {
       return transport.remove(path(participant));

@@ -1,4 +1,4 @@
-import { type Transport, segment, multipart } from "../transport.js";
+import { type Transport, required, segment, multipart } from "../transport.js";
 import { readCompanyData, type CompanyData } from "../models/companies.js";
 import { filters, paginate, type EcourierPaginator } from "../pagination.js";
 import type { Channel } from "../models/enums.js";
@@ -68,6 +68,7 @@ export interface CompaniesResource {
 }
 /** Bind company operations to the client’s connection pool. */
 export function companies(transport: Transport): CompaniesResource {
+  const path = (id: string) => "/companies/" + segment(id, "company");
   return {
     list(options = {}) {
       return paginate(
@@ -84,39 +85,45 @@ export function companies(transport: Transport): CompaniesResource {
       );
     },
     async find(company) {
-      return transport.model("GET", "/companies/" + segment(company), {}, readCompanyData);
+      return transport.model("GET", path(company), {}, readCompanyData);
     },
     async get(company) {
-      return transport.raw("GET", "/companies/" + segment(company));
+      return transport.raw("GET", path(company));
     },
     async create(company) {
-      return transport.model("POST", "/companies", { payload: company }, readCompanyData);
+      return transport.model(
+        "POST",
+        "/companies",
+        { payload: required(company, "company"), argument: "company" },
+        readCompanyData,
+      );
     },
     async update(company, data) {
       return transport.model(
         "PATCH",
-        "/companies/" + segment(company),
-        { payload: data },
+        path(company),
+        { payload: required(data, "data"), argument: "data" },
         readCompanyData,
       );
     },
     async submitAuthorisationPdf(company, data) {
+      const target = path(company) + "/authorisation/pdf";
+      // A form has no null, so the two members it is made of are needed before it is.
+      const { pdf, signer } = required(data, "data");
       const form = multipart({
-        pdf: { bytes: data.pdf, filename: "authorisation.pdf", contentType: "application/pdf" },
-        "signer[first_name]": data.signer.firstName,
-        "signer[last_name]": data.signer.lastName,
-        "signer[title]": data.signer.title,
+        pdf: {
+          bytes: required(pdf, "data.pdf"),
+          filename: "authorisation.pdf",
+          contentType: "application/pdf",
+        },
+        "signer[first_name]": required(signer, "data.signer").firstName,
+        "signer[last_name]": signer.lastName,
+        "signer[title]": signer.title,
       });
-      return transport.model(
-        "POST",
-        "/companies/" + segment(company) + "/authorisation/pdf",
-        {},
-        readCompanyData,
-        form,
-      );
+      return transport.model("POST", target, {}, readCompanyData, form);
     },
     async delete(company) {
-      return transport.remove("/companies/" + segment(company));
+      return transport.remove(path(company));
     },
   };
 }
