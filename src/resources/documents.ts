@@ -1,6 +1,6 @@
 import type { ReadableStream } from "node:stream/web";
 import { paginate, filters, type EcourierPaginator } from "../pagination.js";
-import { segment, type Transport } from "../transport.js";
+import { required, segment, type Transport } from "../transport.js";
 import type {
   Channel,
   IdentifierScheme,
@@ -115,9 +115,10 @@ export interface DocumentsResource {
 }
 /** Bind document operations to the client’s connection pool. */
 export function documents(transport: Transport): DocumentsResource {
-  const path = (id: string) => "/documents/" + segment(id);
+  const path = (id: string) => "/documents/" + segment(id, "document");
   return {
     list(options = {}) {
+      transport.assertOpen();
       return paginate(
         transport,
         "/documents",
@@ -131,25 +132,34 @@ export function documents(transport: Transport): DocumentsResource {
       );
     },
     async find(document) {
+      transport.assertOpen();
       return transport.model("GET", path(document), {}, readDocumentData);
     },
     async get(document) {
+      transport.assertOpen();
       return transport.raw("GET", path(document));
     },
     async sendJson(channel, document) {
+      transport.assertOpen();
       return transport.model(
         "POST",
         "/documents/json",
-        { payload: { channel, document } },
+        {
+          payload: {
+            channel: required(channel, "channel"),
+            document: required(document, "document"),
+          },
+        },
         readSendDocumentData,
       );
     },
     async sendXml(xml, channel, senderScheme, senderId, recipientScheme, recipientId) {
+      transport.assertOpen();
       return transport.model(
         "POST",
         "/documents/xml",
         {
-          body: xml,
+          body: required(xml, "xml"),
           headers: {
             "Content-Type": "application/xml",
             "Ecourier-Channel": channel,
@@ -163,19 +173,26 @@ export function documents(transport: Transport): DocumentsResource {
       );
     },
     async contentAsXml(document) {
+      transport.assertOpen();
       return transport.stream(path(document) + "/xml");
     },
-    async renderAsHtml(document, { locale } = {}) {
+    async renderAsHtml(document, options = {}) {
+      transport.assertOpen();
+      const { locale } = options;
       return transport.stream(path(document) + "/html", {
         query: locale === undefined ? {} : { locale },
       });
     },
-    async renderAsPdf(document, { locale } = {}) {
+    async renderAsPdf(document, options = {}) {
+      transport.assertOpen();
+      const { locale } = options;
       return transport.stream(path(document) + "/pdf", {
         query: locale === undefined ? {} : { locale },
       });
     },
-    async markDelivered(document, { delivered = true } = {}) {
+    async markDelivered(document, options = {}) {
+      transport.assertOpen();
+      const { delivered = true } = options;
       return transport.model(
         "PATCH",
         path(document) + "/delivered",

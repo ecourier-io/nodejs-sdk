@@ -32,7 +32,8 @@ export function paginate<T>(
 ): EcourierPaginator<T> {
   const readItemList = list(decode);
   /** Read one requested page and let the caller select the metadata it needs. */
-  function fetchPage<R>(number: number, read: (items: T[], meta: Fields) => R): Promise<R> {
+  async function fetchPage<R>(number: number, read: (items: T[], meta: Fields) => R): Promise<R> {
+    transport.assertOpen();
     return transport.model(
       "GET",
       path,

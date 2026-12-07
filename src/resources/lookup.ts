@@ -22,10 +22,17 @@ export interface LookupResource {
 }
 /** Bind registry lookup to the client’s connection pool. */
 export function lookup(transport: Transport): LookupResource {
-  const path = (channel: string, scheme: string, id: string) =>
-    "/lookup/participants/" + [channel, scheme, id].map(segment).join("/");
+  const path = (channel: string, scheme: string, id: string) => {
+    const address = [
+      segment(channel, "channel"),
+      segment(scheme, "scheme"),
+      segment(id, "participantId"),
+    ];
+    return "/lookup/participants/" + address.join("/");
+  };
   return {
     async findParticipant(channel, scheme, participantId) {
+      transport.assertOpen();
       return transport.model(
         "GET",
         path(channel, scheme, participantId),
@@ -34,6 +41,7 @@ export function lookup(transport: Transport): LookupResource {
       );
     },
     async get(channel, scheme, participantId) {
+      transport.assertOpen();
       return transport.raw("GET", path(channel, scheme, participantId));
     },
   };

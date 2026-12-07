@@ -14,8 +14,9 @@ export class EcourierClient {
   readonly participants: ParticipantsResource;
   /** Find participant registrations in the network registry. */
   readonly lookup: LookupResource;
-  /** Open a client for the workspace and mode selected by the key. An empty key, or a timeout
-   * that is not a finite number above zero, raises InvalidArgumentError.
+  /** Open a client for the workspace and mode selected by the key. A key that is empty or cannot
+   * be sent in a header, a timeout that is not a finite number above zero or is longer than a
+   * timer waits, or a base URL the client cannot use raises InvalidArgumentError.
    * @param apiKey - Workspace API key for test or live mode.
    * @param options - Override the base URL or the deadlines in milliseconds.
    */
@@ -34,7 +35,8 @@ export class EcourierClient {
   request(method: string, path: string, options?: RequestOptions): Promise<Response> {
     return this.#transport.raw(method, path, options);
   }
-  /** Close pooled connections, interrupting pending requests and unread bodies. */
+  /** Close pooled connections, interrupting pending requests and unread bodies. A later call is
+   * refused before any request, with undici's ClientDestroyedError and not a NetworkError. */
   close(): Promise<void> {
     return this.#transport.close();
   }

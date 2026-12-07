@@ -34,7 +34,7 @@ import { pipeline } from "node:stream/promises";
 
 ## Connect to a workspace
 
-Reuse a client across requests. The API key selects the workspace and test or live mode. Pass the key from your application's secret store. Both timeouts are in milliseconds, finite and above zero. Their defaults are shown below. An empty key or an unusable timeout raises `InvalidArgumentError` when the client is created. The default base URL is `https://api.ecourier.io/v1`. Set `baseUrl` to override the endpoint, including its version path. Closing the client releases its connections and interrupts unread responses.
+Reuse a client across requests. The API key selects the workspace and test or live mode. Pass the key from your application's secret store. Both timeouts are in milliseconds, finite and above zero. Their defaults are shown below. An unusable key, timeout, or base URL raises `InvalidArgumentError` when the client is created. The default base URL is `https://api.ecourier.io/v1`. Set `baseUrl` to override the endpoint, including its version path. Closing the client releases its connections and interrupts unread responses. After closing the client, request methods reject with undici's `ClientDestroyedError` before reading their arguments. Calling `list()` on a closed client throws that error synchronously. A paginator created earlier rejects with the same error when it next tries to fetch a page.
 
 ```ts
 export async function connect(apiKey: string) {
@@ -246,7 +246,7 @@ Use `client.request` for an endpoint beyond the resource methods. Paths are rela
 | 424                                              | `FailedDependencyError` |
 | Other unsuccessful statuses, including redirects | `EcourierError`         |
 
-Read the server's text from `message`, its machine-readable code from `errorCode`, and validation messages from `errors` under their wire field names. `NetworkError` retains the underlying connection or timeout error as its cause. A missing required response field raises `MissingResponseFieldError` with `dataClass` and `field`. Unreadable response data raises `InvalidResponseError` with the readable response. An unusable argument raises `InvalidArgumentError`, a subclass of `TypeError`.
+Read the server's text from `message`, its machine-readable code from `errorCode`, and validation messages from `errors` under their wire field names. `NetworkError` retains the underlying connection or timeout error as its cause, and its message says which kind of failure it was. A missing required response field raises `MissingResponseFieldError` with `dataClass` and `field`. Unreadable response data raises `InvalidResponseError` with the readable response. An unusable argument raises `InvalidArgumentError`, a subclass of `TypeError`, with a message that names the argument.
 
 ```ts
 export async function requestCompanies(client: EcourierClient) {
