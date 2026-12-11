@@ -20,6 +20,7 @@ import {
   IdentifierScheme,
   InvoiceDocumentType,
   Locale,
+  RateLimitExceededError,
   TaxCategoryCode,
   ValidationError,
   WebhookEventFactory,
@@ -98,6 +99,8 @@ export async function pageThroughCompanies(client: EcourierClient) {
 
 A participant has a workspace registration ID and a network address. Use the registration ID to inspect or update the local registration. Use the channel, scheme, and identifier to query the network registry. Setting `capabilitySetId` to null restores the default capability set.
 
+A lookup returns the participant's business card from the network's directory, and the document types it has registered, each with the profiles it accepts them with. A participant can be registered without a business card. `entityName`, `country`, `registrationDate`, and `orgNo` are then `null`.
+
 ```ts
 export async function registerParticipant(client: EcourierClient, companyId: string) {
   const participant = await client.participants.create({
@@ -120,7 +123,10 @@ export async function registerParticipant(client: EcourierClient, companyId: str
     details.scheme,
     details.identifier,
   );
-  console.log(registration.entityName, await registryResponse.json());
+  console.log(registration.entityName ?? "No business card", await registryResponse.json());
+  for (const type of registration.documentTypes) {
+    console.log(type.type, type.name, type.profiles.filter((profile) => profile.supported).length);
+  }
   return participant.id;
 }
 ```
@@ -234,19 +240,28 @@ export async function downloadDocument(client: EcourierClient, id: string) {
 
 Use `client.request` for an endpoint beyond the resource methods. Paths are relative to the configured base. Supply repeated query values as an array and headers as strings. A query in the path is sent first, followed by the values in `query`. The client keeps its own `Authorization`, `User-Agent`, and `Host` headers over ones you supply. Supply JSON, including a top-level null, through `json` or bytes through `body`. A raw success or HTTP error carries the global `Response`, whose body can be read once. All HTTP errors extend `EcourierError`.
 
-| Status                                           | Error                   |
-| ------------------------------------------------ | ----------------------- |
-| 400                                              | `BadRequestError`       |
-| 401                                              | `AuthenticationError`   |
-| 402                                              | `PaymentRequiredError`  |
-| 403                                              | `ForbiddenError`        |
-| 404                                              | `NotFoundError`         |
-| 410                                              | `GoneError`             |
-| 422                                              | `ValidationError`       |
-| 424                                              | `FailedDependencyError` |
-| Other unsuccessful statuses, including redirects | `EcourierError`         |
+| Status                                           | Error                    |
+| ------------------------------------------------ | ------------------------ |
+| 400                                              | `BadRequestError`        |
+| 401                                              | `AuthenticationError`    |
+| 402                                              | `PaymentRequiredError`   |
+| 403                                              | `ForbiddenError`         |
+| 404                                              | `NotFoundError`          |
+| 410                                              | `GoneError`              |
+| 422                                              | `ValidationError`        |
+| 424                                              | `FailedDependencyError`  |
+| 429                                              | `RateLimitExceededError` |
+| Other unsuccessful statuses, including redirects | `EcourierError`          |
 
-Read the server's text from `message`, its machine-readable code from `errorCode`, and validation messages from `errors` under their wire field names. `NetworkError` retains the underlying connection or timeout error as its cause, and its message says which kind of failure it was. A missing required response field raises `MissingResponseFieldError` with `dataClass` and `field`. Unreadable response data raises `InvalidResponseError` with the readable response. An unusable argument raises `InvalidArgumentError`, a subclass of `TypeError`, with a message that names the argument.
+Read the server's text from `message`, its machine-readable code from `errorCode`, and validation messages from `errors` under their wire field names.
+
+The API answers 429 to a team that sends more requests in a minute than its limit. The SDK never sends a request again by itself. A `RateLimitExceededError` says when to try again: `retryAfter` is the number of seconds to wait, and `resetsAt` is the `Date` at which the limit resets. `limit` is the number of requests the team can make in a minute, and `remaining` is how many are left in the current minute. Each of the four is `null` when the response lacks its header.
+
+`NetworkError` retains the underlying connection or timeout error as its cause, and its message says which kind of failure it was. It is not an `EcourierError`, since no response arrived.
+
+A successful response that the SDK cannot read raises `UnexpectedResponseError`: a body that is not JSON, or not a JSON object. Two errors extend it, and name the type and the field in `dataClass` and `field`. `MissingResponseFieldError` is for a required field that is missing. `InvalidResponseFieldError` is for a value that its field cannot hold, such as a number where a string belongs. Catch `UnexpectedResponseError` to handle all three. Each has the readable `response`, and none is an `EcourierError`.
+
+An unusable argument raises `InvalidArgumentError`, a subclass of `TypeError`, with a message that names the argument. So does text that is not well-formed Unicode, such as half of a surrogate pair, in a request model or in an upload given as a string, since it cannot be sent unchanged. The message names the field by its path.
 
 ```ts
 export async function requestCompanies(client: EcourierClient) {
@@ -257,6 +272,7 @@ export async function requestCompanies(client: EcourierClient) {
     console.log(await response.json());
   } catch (error) {
     if (error instanceof ValidationError) console.log(error.errors);
+    else if (error instanceof RateLimitExceededError) console.log(error.retryAfter, error.resetsAt);
     else if (error instanceof EcourierError) console.log(error.status, error.errorCode);
     else throw error;
   }

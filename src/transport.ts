@@ -8,7 +8,7 @@ import { wire, type JsonValue } from "./writing.js";
 import { isIP } from "node:net";
 import { Agent, errors as undiciErrors, FormData, type Dispatcher } from "undici";
 import * as errors from "./errors.js";
-import { isRecord, readJson } from "./reading.js";
+import { isRecord, readResponse, type Decoder } from "./reading.js";
 
 const family: Partial<Record<NodeJS.Platform, string>> = {
   linux: "Linux",
@@ -267,6 +267,7 @@ const statuses = new Map<number, typeof errors.EcourierError>([
   [404, errors.NotFoundError],
   [410, errors.GoneError],
   [424, errors.FailedDependencyError],
+  [429, errors.RateLimitExceededError],
 ]);
 /** Read server diagnostics independently and redact credentials before exposing them. */
 function statusError(response: Response, text: string, key: string): errors.EcourierError {
@@ -420,10 +421,10 @@ export class Transport {
     method: string,
     path: string,
     options: ResourceRequest,
-    decode: (value: unknown, field: string, response: Response) => T,
+    decode: Decoder<T>,
     form?: FormData,
   ): Promise<T> {
     const reply = await this.#send(method, path, options, true, form);
-    return decode(readJson(reply.text, reply.response), "response", reply.response);
+    return readResponse(reply.text, reply.response, decode);
   }
 }

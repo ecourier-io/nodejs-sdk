@@ -1,4 +1,5 @@
 import { type Transport, required, segment, multipart } from "../transport.js";
+import { wellFormed } from "../writing.js";
 import { readCompanyData, type CompanyData } from "../models/companies.js";
 import { filters, paginate, type EcourierPaginator } from "../pagination.js";
 import type { Channel } from "../models/enums.js";
@@ -116,15 +117,13 @@ export function companies(transport: Transport): CompaniesResource {
       const target = path(company) + "/authorisation/pdf";
       // A form has no null, so the two members it is made of are needed before it is.
       const { pdf, signer } = required(data, "data");
+      const file = wellFormed(required(pdf, "data.pdf"), "data.pdf");
+      const { firstName, lastName, title } = required(signer, "data.signer");
       const form = multipart({
-        pdf: {
-          bytes: required(pdf, "data.pdf"),
-          filename: "authorisation.pdf",
-          contentType: "application/pdf",
-        },
-        "signer[first_name]": required(signer, "data.signer").firstName,
-        "signer[last_name]": signer.lastName,
-        "signer[title]": signer.title,
+        pdf: { bytes: file, filename: "authorisation.pdf", contentType: "application/pdf" },
+        "signer[first_name]": wellFormed(firstName, "data.signer.firstName"),
+        "signer[last_name]": wellFormed(lastName, "data.signer.lastName"),
+        "signer[title]": wellFormed(title, "data.signer.title"),
       });
       return transport.model("POST", target, {}, readCompanyData, form);
     },

@@ -1,6 +1,7 @@
 import type { ReadableStream } from "node:stream/web";
 import { paginate, filters, type EcourierPaginator } from "../pagination.js";
 import { required, segment, type Transport } from "../transport.js";
+import { wellFormed } from "../writing.js";
 import type {
   Channel,
   IdentifierScheme,
@@ -90,7 +91,8 @@ export interface DocumentsResource {
    */
   contentAsXml(document: string): Promise<ReadableStream<Uint8Array>>;
   /** Return an experimental HTML rendering as a stream. The caller closes the stream.
-   * Applies to invoices and credit notes. Expired XML raises GoneError.
+   * Applies to invoices and credit notes, except XRechnung Extension documents. Expired XML
+   * raises GoneError.
    * @param document - Unique document identifier.
    * @param options - Language of labels in the rendering.
    */
@@ -99,7 +101,8 @@ export interface DocumentsResource {
     options?: DocumentsRenderAsHtmlOptions,
   ): Promise<ReadableStream<Uint8Array>>;
   /** Return an experimental PDF rendering as a stream. The caller closes the stream.
-   * Applies to invoices and credit notes. Expired XML raises GoneError.
+   * Applies to invoices and credit notes, except XRechnung Extension documents. Expired XML
+   * raises GoneError.
    * @param document - Unique document identifier.
    * @param options - Language of labels in the rendering.
    */
@@ -159,7 +162,7 @@ export function documents(transport: Transport): DocumentsResource {
         "POST",
         "/documents/xml",
         {
-          body: required(xml, "xml"),
+          body: wellFormed(required(xml, "xml"), "xml"),
           headers: {
             "Content-Type": "application/xml",
             "Ecourier-Channel": channel,

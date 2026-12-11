@@ -13,9 +13,11 @@ const errors = new Map([
   ["gone", sdk.GoneError],
   ["validation", sdk.ValidationError],
   ["failed_dependency", sdk.FailedDependencyError],
-  ["network", sdk.NetworkError],
+  ["rate_limit_exceeded", sdk.RateLimitExceededError],
+  ["unexpected_response", sdk.UnexpectedResponseError],
   ["missing_response_field", sdk.MissingResponseFieldError],
-  ["invalid_response", sdk.InvalidResponseError],
+  ["invalid_response_field", sdk.InvalidResponseFieldError],
+  ["network", sdk.NetworkError],
   ["invalid_argument", sdk.InvalidArgumentError],
 ]);
 
@@ -91,7 +93,20 @@ async function responseFields(expected, response, path) {
 async function checkError(expected, error) {
   keys(
     expected,
-    ["type", "status", "code", "message", "fields", "response", "field", "dataClass"],
+    [
+      "type",
+      "status",
+      "code",
+      "message",
+      "fields",
+      "response",
+      "field",
+      "dataClass",
+      "retryAfter",
+      "limit",
+      "remaining",
+      "resetsAt",
+    ],
     "expect.error",
   );
   requireAt(error.constructor === errors.get(expected.type), "expect.error.type", error.name);

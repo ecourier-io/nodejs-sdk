@@ -7,6 +7,7 @@ import {
   IdentifierScheme,
   InvoiceDocumentType,
   Locale,
+  RateLimitExceededError,
   TaxCategoryCode,
   ValidationError,
   WebhookEventFactory,
@@ -77,7 +78,10 @@ export async function registerParticipant(client: EcourierClient, companyId: str
     details.scheme,
     details.identifier,
   );
-  console.log(registration.entityName, await registryResponse.json());
+  console.log(registration.entityName ?? "No business card", await registryResponse.json());
+  for (const type of registration.documentTypes) {
+    console.log(type.type, type.name, type.profiles.filter((profile) => profile.supported).length);
+  }
   return participant.id;
 }
 
@@ -172,6 +176,7 @@ export async function requestCompanies(client: EcourierClient) {
     console.log(await response.json());
   } catch (error) {
     if (error instanceof ValidationError) console.log(error.errors);
+    else if (error instanceof RateLimitExceededError) console.log(error.retryAfter, error.resetsAt);
     else if (error instanceof EcourierError) console.log(error.status, error.errorCode);
     else throw error;
   }

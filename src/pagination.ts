@@ -1,4 +1,4 @@
-import { Fields, integer, list, model, type Source } from "./reading.js";
+import { integer, list, model, type Decoder, type Fields } from "./reading.js";
 import type { Transport } from "./transport.js";
 /** One requested page with its server-reported totals. */
 export interface Page<T> {
@@ -28,9 +28,10 @@ export function paginate<T>(
   transport: Transport,
   path: string,
   filters: Record<string, string | string[]>,
-  decode: (value: unknown, field: string, source: Source) => T,
+  decode: Decoder<T>,
 ): EcourierPaginator<T> {
   const readItemList = list(decode);
+  const readMeta = model("Page", (meta) => meta);
   /** Read one requested page and let the caller select the metadata it needs. */
   async function fetchPage<R>(number: number, read: (items: T[], meta: Fields) => R): Promise<R> {
     transport.assertOpen();
@@ -40,7 +41,7 @@ export function paginate<T>(
       { query: { ...filters, page: String(number) } },
       model("Page", (fields) => {
         const items = fields.get("data", readItemList);
-        const meta = fields.get("meta", (value) => new Fields("Page", value, fields.source));
+        const meta = fields.get("meta", readMeta);
         return read(items, meta);
       }),
     );

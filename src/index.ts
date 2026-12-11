@@ -42,6 +42,11 @@ export type {
   ParticipantCapabilitySetData,
 } from "./models/participants.js";
 export type { ParticipantsResource, ParticipantsListOptions } from "./resources/participants.js";
-export type { ParticipantLookupData } from "./models/lookup.js";
+export type {
+  ParticipantLookupData,
+  ParticipantLookupContactData,
+  ParticipantLookupDocumentTypeData,
+  ParticipantLookupProfileData,
+} from "./models/lookup.js";
 export type { LookupResource } from "./resources/lookup.js";
 export * from "./webhooks.js";
