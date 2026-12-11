@@ -3,7 +3,9 @@ import { readParticipantLookupData, type ParticipantLookupData } from "../models
 import { segment, type Transport } from "../transport.js";
 /** Search a network registry using a participant's network address. */
 export interface LookupResource {
-  /** Look up a participant and return its registry details.
+  /** Look up a participant and return its business card from the network's directory, with the
+   * document types and profiles it can receive. A participant can be registered without a
+   * business card, and the fields of the card are then null.
    * @param channel - Network on which to look up the participant.
    * @param scheme - Scheme of the participant's network address.
    * @param participantId - Identifier within the selected scheme.

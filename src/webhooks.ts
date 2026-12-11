@@ -1,6 +1,15 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { InvalidArgumentError } from "./errors.js";
-import { Fields, string, integer, timestamp, isRecord, jsonValue, webhookBody } from "./reading.js";
+import {
+  Fields,
+  string,
+  integer,
+  timestamp,
+  isRecord,
+  jsonValue,
+  unreadable,
+  webhookBody,
+} from "./reading.js";
 import type { Mode } from "./models/enums.js";
 import { readDocumentData, type DocumentData } from "./models/documents.js";
 /** Event kinds recognised by this version of the SDK. */
@@ -107,9 +116,11 @@ export const WebhookEventFactory = {
     const value = decodeBody(body);
     const name = value["event"];
     if (typeof name !== "string") throw new InvalidArgumentError("Expected a webhook event name.");
+    const eventId = value["event_id"];
+    if (typeof eventId !== "string") throw new InvalidArgumentError("Expected a webhook event ID.");
     const fields = new Fields("WebhookEvent", value, webhookBody);
     const shared = {
-      eventId: string(value["event_id"], "event_id", webhookBody),
+      eventId,
       occurredAt: fields.get("occurred_at", timestamp),
       version: fields.get("version", integer),
       teamId: fields.get("team_id", string),
@@ -125,12 +136,11 @@ export const WebhookEventFactory = {
         eventName: name,
         payload: payload ?? null,
       };
-    if (!isRecord(payload) || payload["document"] == null)
+    const document = isRecord(payload)
+      ? readDocumentData(payload["document"], webhookBody)
+      : unreadable;
+    if (document === unreadable)
       throw new InvalidArgumentError("Expected a document in the webhook payload.");
-    return {
-      ...shared,
-      event,
-      document: readDocumentData(payload["document"], "document", webhookBody),
-    };
+    return { ...shared, event, document };
   },
 };

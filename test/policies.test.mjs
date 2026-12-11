@@ -131,44 +131,135 @@ test("User-Agent identifies the runtime and pooled connections are reused", asyn
   assert.ok(connections.size < 5);
 });
 
-test("applications can construct each public error and read its supplied members", () => {
-  const response = new Response("reason", { status: 429 });
-  for (const Type of [
-    sdk.EcourierError,
-    sdk.BadRequestError,
-    sdk.AuthenticationError,
-    sdk.PaymentRequiredError,
-    sdk.ForbiddenError,
-    sdk.NotFoundError,
-    sdk.GoneError,
-    sdk.FailedDependencyError,
-    sdk.ValidationError,
-  ]) {
+const apiErrors = [
+  sdk.EcourierError,
+  sdk.BadRequestError,
+  sdk.AuthenticationError,
+  sdk.PaymentRequiredError,
+  sdk.ForbiddenError,
+  sdk.NotFoundError,
+  sdk.GoneError,
+  sdk.ValidationError,
+  sdk.FailedDependencyError,
+  sdk.RateLimitExceededError,
+];
+for (const Type of apiErrors) {
+  test("a caller can make a " + Type.name + " from a message and a response", () => {
+    const response = new Response("reason", { status: 418 });
     const error = new Type("Unavailable", response, { errorCode: "billing" });
     assert.ok(error instanceof sdk.EcourierError);
     assert.equal(String(error), Type.name + ": Unavailable");
-    assert.equal(error.status, 429);
+    assert.equal(error.status, 418);
     assert.equal(error.errorCode, "billing");
     assert.equal(error.response, response);
     assert.equal(new Type("Unavailable", response).errorCode, null);
-  }
+  });
+}
+
+test("a ValidationError a caller makes has the field errors it was given, or none", () => {
+  const response = new Response("reason", { status: 422 });
   const fields = { name: ["Required"] };
   assert.deepEqual(new sdk.ValidationError("Invalid", response, { errors: fields }).errors, fields);
-  const cause = new Error("underlying connection failed");
-  const invalid = new sdk.InvalidResponseError("Unreadable", response, { cause });
-  assert.equal(invalid.response, response);
-  const argument = new sdk.InvalidArgumentError("Bad input", { cause });
-  assert.ok(argument instanceof TypeError);
-  for (const error of [invalid, argument, new sdk.NetworkError("Network failed", { cause })]) {
-    assert.equal(error.name, error.constructor.name);
+  assert.deepEqual(new sdk.ValidationError("Invalid", response).errors, {});
+});
+
+test("a RateLimitExceededError a caller makes reads its members from the headers", () => {
+  const headers = {
+    "Retry-After": "42",
+    "X-RateLimit-Limit": "300",
+    "X-RateLimit-Remaining": "7",
+    "X-RateLimit-Reset": "1796979642",
+  };
+  const error = new sdk.RateLimitExceededError("Slow down", new Response(null, { headers }));
+  assert.equal(error.retryAfter, 42);
+  assert.equal(error.limit, 300);
+  assert.equal(error.remaining, 7);
+  assert.deepEqual(error.resetsAt, new Date("2026-12-11T09:00:42Z"));
+});
+
+test("a RateLimitExceededError made from a response without the headers has empty members", () => {
+  const error = new sdk.RateLimitExceededError("Slow down", new Response(null, { status: 429 }));
+  assert.equal(error.retryAfter, null);
+  assert.equal(error.limit, null);
+  assert.equal(error.remaining, null);
+  assert.equal(error.resetsAt, null);
+});
+
+test("a rate limit header with more digits than a number holds leaves its member empty", () => {
+  const headers = { "Retry-After": "9007199254740993" };
+  const error = new sdk.RateLimitExceededError("Slow down", new Response(null, { headers }));
+  assert.equal(error.retryAfter, null);
+});
+
+test("a rate limit reset later than a Date holds leaves resetsAt empty", () => {
+  const headers = { "X-RateLimit-Reset": "8640000000001" };
+  const error = new sdk.RateLimitExceededError("Slow down", new Response(null, { headers }));
+  assert.equal(error.resetsAt, null);
+});
+
+test("a caller can make an UnexpectedResponseError from a message, a response and a cause", () => {
+  const response = new Response("<html>", { status: 200 });
+  const cause = new SyntaxError("Invalid JSON.");
+  const error = new sdk.UnexpectedResponseError("Unreadable", response, { cause });
+  assert.equal(String(error), "UnexpectedResponseError: Unreadable");
+  assert.equal(error.response, response);
+  assert.equal(error.cause, cause);
+  assert.ok(!(error instanceof sdk.EcourierError));
+});
+
+test("a caller can make a MissingResponseFieldError from a type, a field and a response", () => {
+  const response = new Response("{}", { status: 200 });
+  const error = new sdk.MissingResponseFieldError("CompanyData", "name", response);
+  assert.equal(error.name, "MissingResponseFieldError");
+  assert.equal(error.dataClass, "CompanyData");
+  assert.equal(error.field, "name");
+  assert.equal(error.response, response);
+  assert.match(error.message, /CompanyData.*name/u);
+  assert.ok(error instanceof sdk.UnexpectedResponseError);
+  assert.ok(!(error instanceof sdk.EcourierError));
+});
+
+test("a caller can make an InvalidResponseFieldError from a type, a field and a response", () => {
+  const response = new Response('{"name":5}', { status: 200 });
+  const cause = new RangeError("Not a time.");
+  const error = new sdk.InvalidResponseFieldError("CompanyData", "name", response, { cause });
+  assert.equal(error.name, "InvalidResponseFieldError");
+  assert.equal(error.dataClass, "CompanyData");
+  assert.equal(error.field, "name");
+  assert.equal(error.response, response);
+  assert.equal(error.cause, cause);
+  assert.match(error.message, /CompanyData.*name/u);
+  assert.ok(error instanceof sdk.UnexpectedResponseError);
+  assert.ok(!(error instanceof sdk.EcourierError));
+});
+
+for (const Type of [sdk.NetworkError, sdk.InvalidArgumentError]) {
+  test("a caller can make a " + Type.name + " from a message and a cause", () => {
+    const cause = new Error("underlying connection failed");
+    const error = new Type("Failed", { cause });
+    assert.equal(String(error), Type.name + ": Failed");
     assert.equal(error.cause, cause);
+    assert.equal(new Type("Failed").cause, undefined);
     assert.ok(!(error instanceof sdk.EcourierError));
-  }
-  const missing = new sdk.MissingResponseFieldError("CompanyData", "name");
-  assert.equal(missing.dataClass, "CompanyData");
-  assert.equal(missing.field, "name");
-  assert.equal(missing.name, "MissingResponseFieldError");
-  assert.ok(!(missing instanceof sdk.EcourierError));
+  });
+}
+
+test("an InvalidArgumentError is a TypeError", () => {
+  assert.ok(new sdk.InvalidArgumentError("Bad input") instanceof TypeError);
+});
+
+test("the message of an invalid field error names its type and field alone", async (context) => {
+  const baseUrl = await localServer(context, (_, response) => response.end('{"id":4815162342}'));
+  const client = new sdk.EcourierClient(key, { baseUrl });
+  context.after(() => client.close());
+  await assert.rejects(client.companies.find("id"), (error) => {
+    assert.equal(error.constructor, sdk.InvalidResponseFieldError);
+    assert.match(error.message, /CompanyData.*\bid\b/u);
+    for (const form of [error.message, inspect(error), String(error), JSON.stringify(error)]) {
+      assert.ok(!form.includes("4815162342"));
+    }
+    return true;
+  });
 });
 
 test("malformed or absent field errors yield an empty map", async (context) => {
@@ -270,15 +361,18 @@ test("invalid JSON keeps the parser error without printing response bytes", asyn
   const baseUrl = await localServer(context, (_, response) => response.end(text));
   const client = new sdk.EcourierClient(key, { baseUrl });
   context.after(() => client.close());
+  let response;
   await assert.rejects(client.companies.find("id"), (error) => {
-    assert.ok(error instanceof sdk.InvalidResponseError);
+    assert.equal(error.constructor, sdk.UnexpectedResponseError);
     assert.ok(error.cause instanceof SyntaxError);
     for (const form of [error.message, inspect(error), String(error), JSON.stringify(error)]) {
       assert.ok(!form.includes("customer data") && !form.includes(key));
     }
-    assert.equal(error.response.bodyUsed, false);
+    response = error.response;
     return true;
   });
+  assert.equal(response.bodyUsed, false);
+  assert.equal(await response.text(), text);
 });
 
 test("a download yields bytes early and outlives the request deadline", async (context) => {
@@ -586,6 +680,79 @@ for (const [path, [call, held, value]] of Object.entries(notJson)) {
       assert.ok(error instanceof sdk.InvalidArgumentError);
       assert.equal(error.message, `${path} holds ${held}, which JSON cannot.`);
       assert.ok(!error.message.includes(value));
+      return true;
+    });
+    assert.equal(requests, 0);
+  });
+}
+
+const signerText = { firstName: "Zo\u00eb \u{1F600}", lastName: "\ufffd", title: "\u{10348}" };
+const signerTextOnTheWire = {
+  first_name: signerText.firstName,
+  last_name: signerText.lastName,
+  title: signerText.title,
+};
+test("text of a model reaches the server unchanged in JSON", async (context) => {
+  const bodies = [];
+  const baseUrl = await localServer(context, async (request, response) => {
+    bodies.push(JSON.parse(Buffer.concat(await request.toArray()).toString()));
+    response.end("{}");
+  });
+  const client = new sdk.EcourierClient(key, { baseUrl });
+  context.after(() => client.close());
+  const company = { name: "Example", country: "DK", companyNo: "1", signer: signerText };
+  await assert.rejects(client.companies.create(company), sdk.MissingResponseFieldError);
+  assert.deepEqual(bodies[0].signer, signerTextOnTheWire);
+});
+
+test("text of a model reaches the server unchanged in a form", async (context) => {
+  const forms = [];
+  const baseUrl = await localServer(context, async (request, response) => {
+    const body = Buffer.concat(await request.toArray());
+    const form = await new Response(body, { headers: request.headers }).formData();
+    forms.push(Object.fromEntries([...form].filter(([, part]) => typeof part === "string")));
+    response.end("{}");
+  });
+  const client = new sdk.EcourierClient(key, { baseUrl });
+  context.after(() => client.close());
+  const upload = client.companies.submitAuthorisationPdf("id", { pdf: "%PDF", signer: signerText });
+  await assert.rejects(upload, sdk.MissingResponseFieldError);
+  assert.deepEqual(forms, [
+    {
+      "signer[first_name]": signerText.firstName,
+      "signer[last_name]": signerText.lastName,
+      "signer[title]": signerText.title,
+    },
+  ]);
+});
+
+const loneSurrogate = "Zo\ud83d";
+const illFormed = {
+  "company.signer.lastName": (client) =>
+    client.companies.create({ signer: { firstName: "Ada", lastName: loneSurrogate } }),
+  "document.lines[0].name": (client) =>
+    client.documents.sendJson("Peppol", { lines: [{ name: loneSurrogate }] }),
+  "data.signer.title": (client) =>
+    client.companies.submitAuthorisationPdf("id", {
+      pdf: "%PDF",
+      signer: { firstName: "Ada", lastName: "Jensen", title: loneSurrogate },
+    }),
+  "data.pdf": (client) =>
+    client.companies.submitAuthorisationPdf("id", { pdf: loneSurrogate, signer }),
+  xml: (client) => client.documents.sendXml(loneSurrogate, "Peppol", "GLN", "1", "GLN", "2"),
+};
+for (const [path, call] of Object.entries(illFormed)) {
+  test("text that is not well-formed Unicode is refused by its path " + path, async (context) => {
+    let requests = 0;
+    const baseUrl = await localServer(context, (_, response) => {
+      requests++;
+      response.end("{}");
+    });
+    const client = new sdk.EcourierClient(key, { baseUrl });
+    context.after(() => client.close());
+    await assert.rejects(call(client), (error) => {
+      assert.ok(error instanceof sdk.InvalidArgumentError);
+      assert.equal(error.message, path + " holds text that is not well-formed Unicode.");
       return true;
     });
     assert.equal(requests, 0);

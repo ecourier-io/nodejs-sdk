@@ -20,6 +20,14 @@ function kind(value: unknown): string {
 function refusal(path: string, held: string): InvalidArgumentError {
   return new InvalidArgumentError(`${path || "The payload"} holds ${held}, which JSON cannot.`);
 }
+/** Give a value back as it is, and refuse text with a lone surrogate. Neither JSON, a form, nor
+ * an upload given as text carries one unchanged: it reaches the API as another character. The
+ * refusal names the field by its path, and never shows the text. */
+export function wellFormed<T>(value: T, path: string): T {
+  if (typeof value === "string" && !value.isWellFormed())
+    throw new InvalidArgumentError(`${path} holds text that is not well-formed Unicode.`);
+  return value;
+}
 /** Say whether an object is a plain one, whose own fields are all that it holds. */
 function isPlain(value: object): value is Record<string, unknown> {
   const prototype: unknown = Object.getPrototypeOf(value);
@@ -68,7 +76,9 @@ export function wire(
   path = "",
   ancestors = new Set<object>(),
 ): JsonValue {
-  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  // Text of a request model is checked. A caller's own JSON is sent as JSON.stringify writes it.
+  if (typeof value === "string") return modelKeys ? wellFormed(value, path) : value;
+  if (value === null || typeof value === "boolean") return value;
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value !== "object") throw refusal(path, kind(value));
   return container(value, modelKeys, path, ancestors);
