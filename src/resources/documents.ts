@@ -1,12 +1,14 @@
 import type { ReadableStream } from "node:stream/web";
 import { paginate, filters, type EcourierPaginator } from "../pagination.js";
 import { required, segment, type Transport } from "../transport.js";
+import { InvalidArgumentError } from "../errors.js";
 import { wellFormed } from "../writing.js";
 import type {
   Channel,
   IdentifierScheme,
   Direction,
   DocumentStatus,
+  DocumentType,
   Locale,
 } from "../models/enums.js";
 import type { InvoiceDocumentData } from "../models/invoices.js";
@@ -30,6 +32,54 @@ export interface DocumentsListOptions {
   direction?: Direction | Direction[] | undefined;
   /** Results per page, from 1 to 100. Defaults to 25. */
   perPage?: number | undefined;
+  /** Match any selected document type. */
+  type?: DocumentType | DocumentType[] | undefined;
+  /** Match business document numbers exactly. */
+  ublId?: string | string[] | undefined;
+  /** Match business document UUIDs exactly. */
+  ublUuid?: string | string[] | undefined;
+  /** Inclusive lower bound on creation time. */
+  createdFrom?: Date | undefined;
+  /** Exclusive upper bound on creation time. */
+  createdTo?: Date | undefined;
+}
+
+/** Options for a JSON submission. */
+export interface DocumentsSendJsonOptions {
+  /** Key for repeating the same submission. */
+  idempotencyKey?: string | undefined;
+  /** Lifetime of the key in seconds. */
+  idempotencyKeyTtl?: number | undefined;
+}
+
+/** Options for an XML submission. */
+export interface DocumentsSendXmlOptions {
+  /** Key for repeating the same submission. */
+  idempotencyKey?: string | undefined;
+  /** Lifetime of the key in seconds. */
+  idempotencyKeyTtl?: number | undefined;
+}
+
+/** Include only the caller-supplied headers. */
+function submissionHeaders({
+  idempotencyKey,
+  idempotencyKeyTtl,
+}: DocumentsSendJsonOptions | DocumentsSendXmlOptions) {
+  const headers: Record<string, string> = {};
+  if (idempotencyKey !== undefined) headers["Idempotency-Key"] = idempotencyKey;
+  if (idempotencyKeyTtl !== undefined) headers["Idempotency-Key-TTL"] = String(idempotencyKeyTtl);
+  return headers;
+}
+
+/** Format a UTC filter without insignificant fractional digits. */
+function utc(value: Date | undefined, name: string) {
+  if (value === undefined) return undefined;
+  if (!Number.isFinite(value.getTime()))
+    throw new InvalidArgumentError(name + " must be a valid Date.");
+  return value
+    .toISOString()
+    .replace(/\.000Z$/, "Z")
+    .replace(/(\.\d*?[1-9])0+Z$/, "$1Z");
 }
 
 /** Select labels for the HTML rendering. */
@@ -67,8 +117,13 @@ export interface DocumentsResource {
    * Returns its document identifier.
    * @param channel - Network on which to send the document.
    * @param document - Invoice or credit note to submit.
+   * @param options - Idempotency key and lifetime.
    */
-  sendJson(channel: Channel, document: InvoiceDocumentData): Promise<SendDocumentData>;
+  sendJson(
+    channel: Channel,
+    document: InvoiceDocumentData,
+    options?: DocumentsSendJsonOptions,
+  ): Promise<SendDocumentData>;
   /** Submit XML unchanged and return its document identifier. Validation runs asynchronously.
    * Read the document details or receive a webhook for the outcome.
    * @param xml - Original document bytes or UTF-8 text.
@@ -77,6 +132,7 @@ export interface DocumentsResource {
    * @param senderId - Sender identifier within that scheme.
    * @param recipientScheme - Scheme of the recipient's network address.
    * @param recipientId - Recipient identifier within that scheme.
+   * @param options - Idempotency key and lifetime.
    */
   sendXml(
     xml: Uint8Array | string,
@@ -85,6 +141,7 @@ export interface DocumentsResource {
     senderId: string,
     recipientScheme: IdentifierScheme,
     recipientId: string,
+    options?: DocumentsSendXmlOptions,
   ): Promise<SendDocumentData>;
   /** Return the XML content as a stream. The caller closes or cancels the stream.
    * @param document - Unique document identifier.
@@ -130,6 +187,11 @@ export function documents(transport: Transport): DocumentsResource {
           "filter[channel][]": options.channel,
           "filter[company_id][]": options.companyId,
           "filter[direction][]": options.direction,
+          "filter[type][]": options.type,
+          "filter[ubl_id][]": options.ublId,
+          "filter[ubl_uuid][]": options.ublUuid,
+          "filter[created_from]": utc(options.createdFrom, "createdFrom"),
+          "filter[created_to]": utc(options.createdTo, "createdTo"),
         }),
         readDocumentListItemData,
       );
@@ -142,12 +204,13 @@ export function documents(transport: Transport): DocumentsResource {
       transport.assertOpen();
       return transport.raw("GET", path(document));
     },
-    async sendJson(channel, document) {
+    async sendJson(channel, document, options = {}) {
       transport.assertOpen();
       return transport.model(
         "POST",
         "/documents/json",
         {
+          headers: submissionHeaders(options),
           payload: {
             channel: required(channel, "channel"),
             document: required(document, "document"),
@@ -156,7 +219,15 @@ export function documents(transport: Transport): DocumentsResource {
         readSendDocumentData,
       );
     },
-    async sendXml(xml, channel, senderScheme, senderId, recipientScheme, recipientId) {
+    async sendXml(
+      xml,
+      channel,
+      senderScheme,
+      senderId,
+      recipientScheme,
+      recipientId,
+      options = {},
+    ) {
       transport.assertOpen();
       return transport.model(
         "POST",
@@ -164,6 +235,7 @@ export function documents(transport: Transport): DocumentsResource {
         {
           body: wellFormed(required(xml, "xml"), "xml"),
           headers: {
+            ...submissionHeaders(options),
             "Content-Type": "application/xml",
             "Ecourier-Channel": channel,
             "Ecourier-Sender-Scheme": senderScheme,

@@ -181,6 +181,19 @@ export const readDocumentData = model<DocumentData>("DocumentData", (fields) => 
   attempts: fields.get("attempts", list(readDocumentAttemptData), []),
 }));
 
+/** Identifiers extracted from a listed document. */
+export interface DocumentListUblData {
+  /** Business document number, if present. */
+  id: string | null;
+  /** Business document UUID, if present. */
+  uuid: string | null;
+}
+
+const readDocumentListUblData = model<DocumentListUblData>("DocumentListUblData", (fields) => ({
+  id: fields.optional("id", string),
+  uuid: fields.optional("uuid", string),
+}));
+
 /** Document summary returned by a list. */
 export interface DocumentListItemData {
   /** Document identifier assigned by eCourier. */
@@ -197,6 +210,8 @@ export interface DocumentListItemData {
   createdAt: Date;
   /** Associated company in this workspace. */
   company: DocumentCompanyData | null;
+  /** Identifiers in the business document. */
+  ubl: DocumentListUblData;
   /** Opens the document in the eCourier portal. */
   webUrl: string;
 }
@@ -211,6 +226,7 @@ export const readDocumentListItemData = model<DocumentListItemData>(
     type: fields.get("type", string),
     createdAt: fields.get("created_at", timestamp),
     company: fields.optional("company", readDocumentCompanyData),
+    ubl: fields.get("ubl", readDocumentListUblData),
     webUrl: fields.get("web_url", string),
   }),
 );

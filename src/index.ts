@@ -19,6 +19,7 @@ export type * from "./models/invoices.js";
 export type {
   DocumentData,
   DocumentListItemData,
+  DocumentListUblData,
   DocumentParticipantData,
   DocumentCompanyData,
   DocumentAttemptData,
@@ -30,6 +31,8 @@ export type {
 export type {
   DocumentsResource,
   DocumentsListOptions,
+  DocumentsSendJsonOptions,
+  DocumentsSendXmlOptions,
   DocumentsRenderAsHtmlOptions,
   DocumentsRenderAsPdfOptions,
   DocumentsMarkDeliveredOptions,

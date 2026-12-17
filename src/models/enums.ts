@@ -263,6 +263,16 @@ export type DocumentStatus =
 export const DocumentType = {
   /** ApplicationResponse wire value for DocumentType. */
   ApplicationResponse: "ApplicationResponse",
+  /** Catalogue wire value for DocumentType. */
+  Catalogue: "Catalogue",
+  /** CatalogueDeletion wire value for DocumentType. */
+  CatalogueDeletion: "CatalogueDeletion",
+  /** CatalogueItemSpecificationUpdate wire value for DocumentType. */
+  CatalogueItemSpecificationUpdate: "CatalogueItemSpecificationUpdate",
+  /** CataloguePricingUpdate wire value for DocumentType. */
+  CataloguePricingUpdate: "CataloguePricingUpdate",
+  /** CatalogueRequest wire value for DocumentType. */
+  CatalogueRequest: "CatalogueRequest",
   /** CreditNote wire value for DocumentType. */
   CreditNote: "CreditNote",
   /** Invoice wire value for DocumentType. */
@@ -279,6 +289,10 @@ export const DocumentType = {
   OrderResponseSimple: "OrderResponseSimple",
   /** Reminder wire value for DocumentType. */
   Reminder: "Reminder",
+  /** Statement wire value for DocumentType. */
+  Statement: "Statement",
+  /** UtilityStatement wire value for DocumentType. */
+  UtilityStatement: "UtilityStatement",
   /** Other wire value for DocumentType. */
   Other: "Other",
 } as const;

@@ -43,6 +43,8 @@ function fields(
   const entries: [string, JsonValue][] = [];
   for (const [name, entry] of Object.entries(value)) {
     if (modelKeys && entry === undefined) continue;
+    if (!name.isWellFormed())
+      throw new InvalidArgumentError("Invalid Unicode in a key of " + path + ".");
     const key = modelKeys ? name.replace(/[A-Z]/gu, (letter) => "_" + letter.toLowerCase()) : name;
     entries.push([key, wire(entry, modelKeys, path ? `${path}.${name}` : name, ancestors)]);
   }
@@ -76,8 +78,7 @@ export function wire(
   path = "",
   ancestors = new Set<object>(),
 ): JsonValue {
-  // Text of a request model is checked. A caller's own JSON is sent as JSON.stringify writes it.
-  if (typeof value === "string") return modelKeys ? wellFormed(value, path) : value;
+  if (typeof value === "string") return wellFormed(value, path);
   if (value === null || typeof value === "boolean") return value;
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value !== "object") throw refusal(path, kind(value));

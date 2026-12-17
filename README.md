@@ -146,6 +146,19 @@ export async function removeRegistration(
 
 ## Documents
 
+Filter the list by `type`, `ublId` or `ublUuid`. Each accepts multiple values.
+Spaces, commas and leading zeroes are part of an identifier. Each list item exposes
+`ubl.id` and `ubl.uuid` when available. The creation window includes `createdFrom`
+and excludes `createdTo`. Use `Date` values for both bounds.
+The SDK converts the bounds to UTC. The API accepts up to six fractional digits.
+
+For JSON and XML sends, set `idempotencyKey` to identify one submission.
+If the outcome is uncertain, repeat the same request with the same key in the same team
+and mode before expiry to get the original document ID. A different request with that
+key returns HTTP 422 (`Api.IdempotencyConflict`). Quote keys containing commas.
+The default lifetime is 24 hours. Set `idempotencyKeyTtl` in seconds (86400 to 2592000).
+The SDK does not retry automatically. A send without a key or after expiry can create a duplicate.
+
 Send an invoice or credit note as structured JSON. Use decimal strings for quantities and monetary amounts so the submitted precision is preserved. Calendar dates use `YYYY-MM-DD` strings. Replace the example addresses and identifiers with the supplier and buyer's own.
 
 ```ts
@@ -261,7 +274,7 @@ The API answers 429 to a team that sends more requests in a minute than its limi
 
 A successful response that the SDK cannot read raises `UnexpectedResponseError`: a body that is not JSON, or not a JSON object. Two errors extend it, and name the type and the field in `dataClass` and `field`. `MissingResponseFieldError` is for a required field that is missing. `InvalidResponseFieldError` is for a value that its field cannot hold, such as a number where a string belongs. Catch `UnexpectedResponseError` to handle all three. Each has the readable `response`, and none is an `EcourierError`.
 
-An unusable argument raises `InvalidArgumentError`, a subclass of `TypeError`, with a message that names the argument. So does text that is not well-formed Unicode, such as half of a surrogate pair, in a request model or in an upload given as a string, since it cannot be sent unchanged. The message names the field by its path.
+An unusable argument raises `InvalidArgumentError`, a subclass of `TypeError`, with a message that names the argument. So does text that is not well-formed Unicode, such as half of a surrogate pair, in a request model, a custom JSON key or value, or an upload given as a string, since it cannot be sent unchanged. The message names the field by its path.
 
 ```ts
 export async function requestCompanies(client: EcourierClient) {

@@ -54,7 +54,8 @@ function prepare(fixture, operations, file) {
     if (param.required || param.in === "path") {
       requireAt(value !== undefined, "call.args." + name);
       positional.push(value);
-    } else if (value !== undefined) options[name] = value;
+    } else if (value !== undefined)
+      options[name] = name === "createdFrom" || name === "createdTo" ? new Date(value) : value;
   }
   if (Object.keys(options).length) positional.push(options);
   return async (client) => {
