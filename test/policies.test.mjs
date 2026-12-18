@@ -185,6 +185,21 @@ test("a RateLimitExceededError made from a response without the headers has empt
   assert.equal(error.resetsAt, null);
 });
 
+test("rate limit bounds apply to each member independently", () => {
+  const headers = {
+    "Retry-After": "9007199254740991",
+    "X-RateLimit-Limit": "9007199254740992",
+    "X-RateLimit-Remaining": "9007199254740991",
+    "X-RateLimit-Reset": "8640000000000",
+  };
+  const error = new sdk.RateLimitExceededError("Slow down", new Response(null, { headers }));
+  assert.equal(error.retryAfter, Number.MAX_SAFE_INTEGER);
+  assert.equal(error.limit, null);
+  assert.equal(error.remaining, Number.MAX_SAFE_INTEGER);
+  assert.equal(error.resetsAt.getTime(), 8640000000000000);
+  assert.equal(error.response.headers.get("X-RateLimit-Limit"), headers["X-RateLimit-Limit"]);
+});
+
 test("a rate limit header with more digits than a number holds leaves its member empty", () => {
   const headers = { "Retry-After": "9007199254740993" };
   const error = new sdk.RateLimitExceededError("Slow down", new Response(null, { headers }));
@@ -426,6 +441,54 @@ test("client string forms keep credentials private", async () => {
   }
 });
 
+test("document filters use UTC and preserve exact identifiers", async (context) => {
+  const calls = [];
+  const baseUrl = await localServer(context, (request, response) => {
+    calls.push(new URL(request.url, baseUrl).searchParams);
+    response.end(
+      JSON.stringify({ data: [], meta: { current_page: 1, last_page: 1, per_page: 25, total: 0 } }),
+    );
+  });
+  const client = new sdk.EcourierClient(key, { baseUrl });
+  context.after(() => client.close());
+  assert.throws(
+    () => client.documents.list({ createdFrom: new Date(NaN) }),
+    sdk.InvalidArgumentError,
+  );
+  await client.documents
+    .list({
+      ublId: ["0007,42", " 09 "],
+      createdFrom: new Date("2026-03-05T13:00:00.100+02:00"),
+      createdTo: new Date("2026-03-06T00:00:00Z"),
+    })
+    .page(1);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].getAll("filter[ubl_id][]"), ["0007,42", " 09 "]);
+  assert.equal(calls[0].get("filter[created_from]"), "2026-03-05T11:00:00.1Z");
+  assert.equal(calls[0].get("filter[created_to]"), "2026-03-06T00:00:00Z");
+});
+
+test("submission keys reject outer whitespace and preserve quoted spaces", async (context) => {
+  const keys = [];
+  const baseUrl = await localServer(context, (request, response) => {
+    keys.push(request.headers["idempotency-key"]);
+    response.end('{"id":"sent"}');
+  });
+  const client = new sdk.EcourierClient(key, { baseUrl });
+  context.after(() => client.close());
+  const quoted = '" job,7 "';
+  for (const send of [
+    (options) => client.documents.sendJson("Peppol", {}, options),
+    (options) => client.documents.sendXml("xml", "Peppol", "GLN", "1", "GLN", "2", options),
+  ]) {
+    for (const idempotencyKey of [" job", "job ", "\tjob", "job\t"]) {
+      await assert.rejects(send({ idempotencyKey }), sdk.InvalidArgumentError);
+    }
+    await send({ idempotencyKey: quoted });
+  }
+  assert.deepEqual(keys, [quoted, quoted]);
+});
+
 test("invalid header values and non-JSON model fields fail before any request", async (context) => {
   let requests = 0;
   const baseUrl = await localServer(context, (_, response) => {
@@ -436,6 +499,12 @@ test("invalid header values and non-JSON model fields fail before any request", 
   context.after(() => client.close());
   await assert.rejects(
     client.companies.create({ name: "Example", companyNo: "42", country: new Date() }),
+    sdk.InvalidArgumentError,
+  );
+  await assert.rejects(
+    client.documents.sendXml("xml", "Peppol", "GLN", "1", "GLN", "2", {
+      idempotencyKey: "bad\nkey",
+    }),
     sdk.InvalidArgumentError,
   );
   await assert.rejects(
@@ -727,7 +796,31 @@ test("text of a model reaches the server unchanged in a form", async (context) =
 });
 
 const loneSurrogate = "Zo\ud83d";
+test("custom JSON preserves Unicode and rejects malformed keys", async (context) => {
+  const bodies = [];
+  const baseUrl = await localServer(context, async (request, response) => {
+    bodies.push(JSON.parse(Buffer.concat(await request.toArray()).toString()));
+    response.end();
+  });
+  const client = new sdk.EcourierClient(key, { baseUrl });
+  context.after(() => client.close());
+  await assert.rejects(
+    client.request("POST", "/x", { json: { rows: [{ [loneSurrogate]: true }] } }),
+    {
+      name: "InvalidArgumentError",
+      message: "Invalid Unicode in a key of json.rows[0].",
+    },
+  );
+  const text = "\ud83d\ude00\ufffd";
+  const json = { [text]: text };
+  const response = await client.request("POST", "/x", { json });
+  await response.text();
+  assert.deepEqual(bodies, [json]);
+});
+
 const illFormed = {
+  json: (client) => client.request("POST", "/x", { json: loneSurrogate }),
+  "json.items[0]": (client) => client.request("POST", "/x", { json: { items: [loneSurrogate] } }),
   "company.signer.lastName": (client) =>
     client.companies.create({ signer: { firstName: "Ada", lastName: loneSurrogate } }),
   "document.lines[0].name": (client) =>
