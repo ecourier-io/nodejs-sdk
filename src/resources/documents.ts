@@ -66,7 +66,13 @@ function submissionHeaders({
   idempotencyKeyTtl,
 }: DocumentsSendJsonOptions | DocumentsSendXmlOptions) {
   const headers: Record<string, string> = {};
-  if (idempotencyKey !== undefined) headers["Idempotency-Key"] = idempotencyKey;
+  if (idempotencyKey !== undefined) {
+    if (typeof idempotencyKey !== "string" || /^[ \t]|[ \t]$/.test(idempotencyKey))
+      throw new InvalidArgumentError(
+        "idempotencyKey must be a string without outer spaces or tabs.",
+      );
+    headers["Idempotency-Key"] = idempotencyKey;
+  }
   if (idempotencyKeyTtl !== undefined) headers["Idempotency-Key-TTL"] = String(idempotencyKeyTtl);
   return headers;
 }

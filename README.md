@@ -156,6 +156,7 @@ For JSON and XML sends, set `idempotencyKey` to identify one submission.
 If the outcome is uncertain, repeat the same request with the same key in the same team
 and mode before expiry to get the original document ID. A different request with that
 key returns HTTP 422 (`Api.IdempotencyConflict`). Quote keys containing commas.
+The SDK rejects leading or trailing spaces and tabs. Spaces inside quotes are preserved.
 The default lifetime is 24 hours. Set `idempotencyKeyTtl` in seconds (86400 to 2592000).
 The SDK does not retry automatically. A send without a key or after expiry can create a duplicate.
 

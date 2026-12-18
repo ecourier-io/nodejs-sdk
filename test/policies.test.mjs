@@ -468,6 +468,27 @@ test("document filters use UTC and preserve exact identifiers", async (context) 
   assert.equal(calls[0].get("filter[created_to]"), "2026-03-06T00:00:00Z");
 });
 
+test("submission keys reject outer whitespace and preserve quoted spaces", async (context) => {
+  const keys = [];
+  const baseUrl = await localServer(context, (request, response) => {
+    keys.push(request.headers["idempotency-key"]);
+    response.end('{"id":"sent"}');
+  });
+  const client = new sdk.EcourierClient(key, { baseUrl });
+  context.after(() => client.close());
+  const quoted = '" job,7 "';
+  for (const send of [
+    (options) => client.documents.sendJson("Peppol", {}, options),
+    (options) => client.documents.sendXml("xml", "Peppol", "GLN", "1", "GLN", "2", options),
+  ]) {
+    for (const idempotencyKey of [" job", "job ", "\tjob", "job\t"]) {
+      await assert.rejects(send({ idempotencyKey }), sdk.InvalidArgumentError);
+    }
+    await send({ idempotencyKey: quoted });
+  }
+  assert.deepEqual(keys, [quoted, quoted]);
+});
+
 test("invalid header values and non-JSON model fields fail before any request", async (context) => {
   let requests = 0;
   const baseUrl = await localServer(context, (_, response) => {
